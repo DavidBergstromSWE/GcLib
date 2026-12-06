@@ -285,6 +285,7 @@ public sealed class GcBufferWriter : IDisposable
         _bufferQueue.Clear();
         _ = _waitHandle.Reset();
         _recordingThreadStoppingCondition = false;
+        _frameFormat = null;
         Volatile.Write(ref _aborted, 0);
 
         try

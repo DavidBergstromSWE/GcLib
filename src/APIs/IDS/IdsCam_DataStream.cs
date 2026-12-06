@@ -98,7 +98,8 @@ public sealed partial class IdsCam
 
         // Stop image acquisition thread.
         _threadIsRunning = false;
-        _imageAcquisitionThread.Join();
+        if (_imageAcquisitionThread != null && ReferenceEquals(Thread.CurrentThread, _imageAcquisitionThread) == false)
+            _imageAcquisitionThread.Join();
 
         // Stop acquisition on datastream and device.
         _dataStream.StopAcquisition(AcquisitionStopMode.Default);

@@ -57,7 +57,8 @@ public sealed partial class SpinCam
 
         // Stop image acquisition thread.
         _threadIsRunning = false;
-        _imageAcquisitionThread.Join();
+        if (_imageAcquisitionThread != null && ReferenceEquals(Thread.CurrentThread, _imageAcquisitionThread) == false)
+            _imageAcquisitionThread.Join();
 
         // Stop acquisition on the device.
         _camera.EndAcquisition();

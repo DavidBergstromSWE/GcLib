@@ -368,6 +368,27 @@ public class GcBufferWriterTests
     }
 
     [TestMethod]
+    public async Task Start_AfterStopAsync_AllowsDifferentFrameFormat()
+    {
+        // Arrange
+        _writer.Start();
+        BufferTransferred.Invoke(this, new BufferTransferredEventArgs(GetBuffer(0)));
+        await _writer.StopAsync();
+
+        byte[] rgbData = TestPatternGenerator.CreateImage(3, 3, PixelFormat.RGB8, TestPattern.GrayHorizontalRamp);
+        var rgbBuffer = new GcBuffer(rgbData, 3, 3, PixelFormat.RGB8, 1, (ulong)DateTime.Now.Ticks);
+
+        // Act
+        _writer.Start();
+        BufferTransferred.Invoke(this, new BufferTransferredEventArgs(rgbBuffer));
+        await _writer.StopAsync();
+
+        // Assert
+        Assert.AreEqual(2, _writer.BuffersWritten);
+        Assert.AreEqual(0, _writer.BuffersQueued);
+    }
+
+    [TestMethod]
     public void OnBufferTransferred_IsNotWriting_BufferIsIgnored()
     {
         // Act
