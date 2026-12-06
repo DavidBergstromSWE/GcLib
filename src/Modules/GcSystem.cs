@@ -266,8 +266,7 @@ public sealed class GcSystem : IDeviceProvider, IEnumerable<GcDeviceInfo>, IDisp
                 }
                 catch (Exception ex)
                 {
-                    if (disposeException == null)
-                        disposeException = ex;
+                    disposeException ??= ex;
                 }
                 finally
                 {
