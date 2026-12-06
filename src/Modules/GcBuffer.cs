@@ -289,6 +289,8 @@ public sealed class GcBuffer : IEquatable<GcBuffer>
     /// <param name="buffer">Source buffer.</param>
     public GcBuffer(GcBuffer buffer)
     {
+        ArgumentNullException.ThrowIfNull(buffer);
+
         // Allocate new memory for image data. 
         ImageData = new byte[buffer.ImageData.Length];
 

@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.ExceptionServices;
 using System.Threading;
 using Microsoft.Extensions.Logging;
 
@@ -232,27 +233,48 @@ public sealed class GcSystem : IDeviceProvider, IEnumerable<GcDeviceInfo>, IDisp
     /// </summary>
     public void Dispose()
     {
-        // Close all connected devices.
-        List<GcDevice> connectedDevicesSnapshot;
-        lock (_stateLock)
-            connectedDevicesSnapshot = [.. _connectedDevices];
+        Exception disposeException = null;
 
-        foreach (var device in connectedDevicesSnapshot)
+        try
         {
-            device.Close();
-            device.Closed -= Device_Closed;
-            UpdateListWithUpdatedDeviceInfo(device.DeviceInfo);
+            // Close all connected devices.
+            List<GcDevice> connectedDevicesSnapshot;
+            lock (_stateLock)
+                connectedDevicesSnapshot = [.. _connectedDevices];
+
+            foreach (var device in connectedDevicesSnapshot)
+            {
+                try
+                {
+                    device.Close();
+                }
+                catch (Exception ex)
+                {
+                    if (disposeException == null)
+                        disposeException = ex;
+                }
+                finally
+                {
+                    device.Closed -= Device_Closed;
+                    UpdateListWithUpdatedDeviceInfo(device.DeviceInfo);
+                }
+            }
+        }
+        finally
+        {
+            // Clear lists of devices and always release the singleton guard.
+            lock (_stateLock)
+            {
+                _connectedDevices.Clear();
+                _availableDevices.Clear();
+            }
+
+            lock (_instantiationLock)
+                _isInstantiated = false;
         }
 
-        // Clear lists of devices.
-        lock (_stateLock)
-        {
-            _connectedDevices.Clear();
-            _availableDevices.Clear();
-        }
-
-        lock (_instantiationLock)
-            _isInstantiated = false;
+        if (disposeException != null)
+            ExceptionDispatchInfo.Capture(disposeException).Throw();
     }
 
     #endregion

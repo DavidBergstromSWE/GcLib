@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using Cyotek.Collections.Generic;
 using GcLib.Utilities;
 using GcLib.Utilities.Numbers;
+using Microsoft.Extensions.Logging;
 
 namespace GcLib;
 
@@ -501,26 +502,23 @@ public sealed class GcDataStream(IBufferProducer bufferProducer, string dataStre
     }
 
     /// <summary>
-    /// Tries to queue a buffer for asynchronous event dispatch.
+    /// Queues a buffer for asynchronous event dispatch, applying bounded-channel backpressure.
     /// </summary>
     /// <param name="buffer">Buffer to dispatch.</param>
-    /// <returns>True if buffer was accepted for dispatch, otherwise false.</returns>
-    private bool TryPublishBufferEventDriven(GcBuffer buffer)
+    private void PublishBufferEventDriven(GcBuffer buffer)
     {
         if (_eventDispatchChannel == null)
-            return false;
+            return;
 
-        // Try to write the buffer to the channel without blocking.
-        bool accepted = _eventDispatchChannel.Writer.TryWrite(buffer); // If the channel is full, this will return false.
-
-        // If the buffer was not accepted (channel is full), increment lost frame count.
-        if (accepted == false)
+        try
+        {
+            _eventDispatchChannel.Writer.WriteAsync(buffer).AsTask().GetAwaiter().GetResult();
+        }
+        catch (ChannelClosedException)
         {
             LostFrameCount++;
             OnFrameDropped();
         }
-
-        return accepted;
     }
 
     /// <summary>
@@ -549,9 +547,10 @@ public sealed class GcDataStream(IBufferProducer bufferProducer, string dataStre
                     // Invoke the BufferTransferred event for the buffer.
                     OnBufferTransferred(buffer);
                 }
-                catch
+                catch (Exception ex)
                 {
-                    // Subscribers may throw exceptions; log or handle them as needed. For now, we just ignore them to ensure the dispatch loop continues.
+                    if (GcLibrary.Logger.IsEnabled(LogLevel.Error))
+                        GcLibrary.Logger.LogError(ex, "Unhandled exception while delivering a buffer to datastream {StreamId}", StreamID);
                 }
             }
         }
@@ -611,8 +610,8 @@ public sealed class GcDataStream(IBufferProducer bufferProducer, string dataStre
         }
         else // asynchronous delivery mode
         {
-            // Try to publish buffer to event dispatch channel.
-            TryPublishBufferEventDriven(buffer);
+            // Publish buffer to event dispatch channel, applying bounded-channel backpressure.
+            PublishBufferEventDriven(buffer);
         }
 
         // Automatically stop acquisition when frame count target condition is met.

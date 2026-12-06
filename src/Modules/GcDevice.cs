@@ -260,9 +260,10 @@ public abstract partial class GcDevice : IBufferProducer, IStreamCoordinator, IE
             {
                 dataStream.Close();
             }
-            catch (Exception ex) when (closeException == null)
+            catch (Exception ex)
             {
-                closeException = ex;
+                if (closeException == null)
+                    closeException = ex;
             }
         }
 
@@ -271,9 +272,10 @@ public abstract partial class GcDevice : IBufferProducer, IStreamCoordinator, IE
             // Perform device-specific closure operations after streams have stopped.
             OnDeviceClosed();
         }
-        catch (Exception ex) when (closeException == null)
+        catch (Exception ex)
         {
-            closeException = ex;
+            if (closeException == null)
+                closeException = ex;
         }
         finally
         {
@@ -291,8 +293,16 @@ public abstract partial class GcDevice : IBufferProducer, IStreamCoordinator, IE
                 DeviceInfo.IsAccessible = true;
             }
 
-            // Raise event.
-            OnClosed();
+            // Raise event without allowing a subscriber to prevent cleanup or replace the original exception.
+            try
+            {
+                OnClosed();
+            }
+            catch (Exception ex)
+            {
+                if (closeException == null)
+                    closeException = ex;
+            }
         }
 
         if (closeException != null)

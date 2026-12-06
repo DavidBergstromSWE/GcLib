@@ -293,6 +293,13 @@ public class GcBufferTests
     }
 
     [TestMethod]
+    public void CopyConstructor_NullBuffer_ThrowsArgumentNullException()
+    {
+        // Act/Assert
+        Assert.Throws<ArgumentNullException>(() => new GcBuffer(null));
+    }
+
+    [TestMethod]
     public void CopyConstructor_PropertiesAreEqualButAreNotSameObjects()
     {
         // Arrange

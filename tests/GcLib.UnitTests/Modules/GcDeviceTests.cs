@@ -208,6 +208,20 @@ public class GcDeviceTests
     }
 
     [TestMethod]
+    public void Close_ClosedEventThrows_CleanupCompletesAndExceptionIsRethrown()
+    {
+        // Arrange
+        _device = new Mock<MockableCam> { CallBase = true };
+        var dataStream = _device.Object.OpenDataStream();
+        _device.Object.Closed += (s, e) => throw new InvalidOperationException("Subscriber failure.");
+
+        // Act/Assert
+        Assert.Throws<InvalidOperationException>(() => _device.Object.Close());
+        Assert.IsFalse(dataStream.IsOpen);
+        Assert.AreEqual<uint>(0, _device.Object.GetNumDataStreams());
+    }
+
+    [TestMethod]
     public void Close_OpenDataStream_DataStreamIsClosed()
     {
         // Arrange
