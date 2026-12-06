@@ -2,11 +2,11 @@
 using System.ComponentModel;
 using System.Drawing;
 using System.Linq;
+using System.Windows.Forms;
 using Cyotek.Collections.Generic;
 using Emgu.CV;
 using Emgu.CV.CvEnum;
 using Emgu.CV.Structure;
-using Emgu.CV.UI;
 using GcLib;
 using GcLib.Utilities;
 using GcLib.Utilities.Imaging;
@@ -14,9 +14,9 @@ using GcLib.Utilities.Imaging;
 namespace WinFormsDemoApp.Controls;
 
 /// <summary>
-/// Display control to view image content, based on <see cref="ImageBox"/> control.
-/// </summary>     
-public partial class GcDisplayControl : ImageBox
+/// Display control to view image content.
+/// </summary>
+public partial class GcDisplayControl : PictureBox
 {
     /// <summary>
     /// Instantiates a display control to be used for viewing image content in UI.
@@ -24,6 +24,8 @@ public partial class GcDisplayControl : ImageBox
     public GcDisplayControl() : base()
     {
         _timeStamps = new CircularBuffer<ulong>(30, true); // will use last 30 frames for calculating FPS.
+        BackColor = Color.Black;
+        SizeMode = PictureBoxSizeMode.Zoom;
     }
 
     #region Fields
@@ -122,7 +124,7 @@ public partial class GcDisplayControl : ImageBox
         mat = OverlayChunkData(mat, buffer.FrameID, buffer.TimeStamp);
 
         // Display image.
-        Image = mat;
+        SetMatImage(mat);
     }
 
     /// <summary>
@@ -140,7 +142,7 @@ public partial class GcDisplayControl : ImageBox
         mat = OverlayChunkData(mat, frameID, timeStamp);
 
         // Display final mat image.
-        Image = mat;
+        SetMatImage(mat);
     }
 
     /// <summary>
@@ -150,7 +152,7 @@ public partial class GcDisplayControl : ImageBox
     public void DisplayImage(Mat mat)
     {
         // Display final mat image.
-        Image = mat;
+        SetMatImage(mat);
     }
 
     /// <summary>
@@ -158,13 +160,29 @@ public partial class GcDisplayControl : ImageBox
     /// </summary>
     public void Clear()
     {
+        var previousImage = Image;
         Image = null;
+        previousImage?.Dispose();
         BackColor = Color.Black;
     }
 
     #endregion
 
     #region Private methods
+
+    private void SetMatImage(Mat mat)
+    {
+        if (mat == null)
+        {
+            Clear();
+            return;
+        }
+
+        Bitmap bitmap = mat.ToBitmap();
+        var previousImage = Image;
+        Image = bitmap;
+        previousImage?.Dispose();
+    }
 
     /// <summary>
     /// Add text overlay to image.

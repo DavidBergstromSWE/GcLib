@@ -533,7 +533,7 @@ public sealed class GcDataStream(IBufferProducer bufferProducer, string dataStre
         try
         {
             // Continuously read buffers from the channel and invoke the BufferTransferred event.
-            while (await reader.WaitToReadAsync(CancellationToken.None).ConfigureAwait(false))
+            while (await reader.WaitToReadAsync(cancellationToken).ConfigureAwait(false))
             {
                 // Read all available buffers from the channel.
                 while (reader.TryRead(out GcBuffer buffer))

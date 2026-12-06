@@ -291,8 +291,7 @@ public abstract partial class GcDevice : IBufferProducer, IStreamCoordinator, IE
             }
             catch (Exception ex)
             {
-                if (closeException == null)
-                    closeException = ex;
+                closeException ??= ex;
             }
         }
 
@@ -303,8 +302,7 @@ public abstract partial class GcDevice : IBufferProducer, IStreamCoordinator, IE
         }
         catch (Exception ex)
         {
-            if (closeException == null)
-                closeException = ex;
+            closeException ??= ex;
         }
         finally
         {
@@ -329,8 +327,7 @@ public abstract partial class GcDevice : IBufferProducer, IStreamCoordinator, IE
             }
             catch (Exception ex)
             {
-                if (closeException == null)
-                    closeException = ex;
+                closeException ??= ex;
             }
         }
 

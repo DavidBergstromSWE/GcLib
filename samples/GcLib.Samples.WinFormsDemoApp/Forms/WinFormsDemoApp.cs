@@ -90,8 +90,7 @@ public partial class WinFormsDemoApp : Form
         _system = new GcSystem();
 
         // Set DisplayControl settings.
-        DisplayControl.SizeMode = PictureBoxSizeMode.CenterImage;
-        DisplayControl.FunctionalMode = Emgu.CV.UI.ImageBox.FunctionalModeOption.Minimum;
+        DisplayControl.SizeMode = PictureBoxSizeMode.Zoom;
 
         // Control validation setting.
         AutoValidate = AutoValidate.EnableAllowFocusChange;
