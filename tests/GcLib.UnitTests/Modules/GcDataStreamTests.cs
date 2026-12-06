@@ -145,6 +145,21 @@ public class GcDataStreamTests
     }
 
     [TestMethod]
+    public void RetrieveImage_Closed_ReturnsFalse()
+    {
+        // Arrange
+        _dataStream = new GcDataStream(_mockDevice.Object, Guid.NewGuid().ToString());
+        _dataStream.Close();
+
+        // Act
+        var success = _dataStream.RetrieveBuffer(out GcBuffer buffer, 0);
+
+        // Assert
+        Assert.IsFalse(success);
+        Assert.IsNull(buffer);
+    }
+
+    [TestMethod]
     public void RetrieveImage_Asynchronous_ReturnsFalse()
     {
         // Arrange

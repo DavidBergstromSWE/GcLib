@@ -355,8 +355,8 @@ public sealed class GcDataStream(IBufferProducer bufferProducer, string dataStre
         // Reset output parameter to null.
         buffer = null;
 
-        // Only applicable in queued delivery mode.
-        if (_deliveryMode != AcquisitionDeliveryMode.Synchronous)
+        // Only applicable to open queued datastreams.
+        if (IsOpen == false || _deliveryMode != AcquisitionDeliveryMode.Synchronous)
             return false;
 
         // Fast path: retrieve immediately if queue already contains data.

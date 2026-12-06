@@ -200,7 +200,17 @@ public sealed class GcProcessingThread : IDisposable
 
         // Start thread.
         _isRunning = true;
-        _processingThread.Start();
+        try
+        {
+            _processingThread.Start();
+        }
+        catch
+        {
+            _dataStream.NewBuffer -= OnNewBufferEvent;
+            _dataStream = null;
+            _isRunning = false;
+            throw;
+        }
     }
 
     /// <summary>
