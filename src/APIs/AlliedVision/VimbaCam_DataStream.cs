@@ -15,6 +15,11 @@ public sealed partial class VimbaCam
     /// </summary>
     private IAcquisition _acquisition;
 
+    private const double DefaultTimestampTickFrequency = 1e9;
+    private ulong _cameraTimestamp0;
+    private long _pcTimestamp0;
+    private double _timestampTickFrequency = DefaultTimestampTickFrequency;
+
     #endregion
 
     #region Properties
@@ -32,11 +37,24 @@ public sealed partial class VimbaCam
         if (IsAcquiring)
             throw new InvalidOperationException($"Unable to start acquisition as Device {DeviceInfo.ModelName} is already acquiring!");
 
+        // Initialize timestamp synchronization.
+        _cameraTimestamp0 = 0;
+        _pcTimestamp0 = 0;
+        _timestampTickFrequency = GetTimestampTickFrequency();
+
         // Subscribe to frame received event.
         _camera.FrameReceived += OnFrameReceived;
 
-        // Start acquisition.
-        _acquisition = _camera.StartFrameAcquisition();
+        try
+        {
+            _acquisition = _camera.StartFrameAcquisition();
+        }
+        catch
+        {
+            _camera.FrameReceived -= OnFrameReceived;
+            _acquisition = null;
+            throw;
+        }
 
         IsAcquiring = true;
 
@@ -50,16 +68,27 @@ public sealed partial class VimbaCam
         if (IsAcquiring == false)
             return;
 
-        // Stop acquisition.
-        _acquisition.Stop();
+        // Stop acquisition and dispose of the acquisition service.
+        var acquisition = _acquisition;
+        _acquisition = null;
 
-        // Dispose of the acquisition object.
-        _acquisition.Dispose();
-
-        // Unsubscribe from frame received event.
-        _camera.FrameReceived -= OnFrameReceived;
-
-        IsAcquiring = false;
+        try
+        {
+            // Unsubscribe before stopping so no new frames are delivered during shutdown.
+            _camera.FrameReceived -= OnFrameReceived;
+            acquisition?.Stop();
+        }
+        finally
+        {
+            try
+            {
+                acquisition?.Dispose();
+            }
+            finally
+            {
+                IsAcquiring = false;
+            }
+        }
 
         // Notify that acquisition has stopped.
         OnAcquisitionStopped();
@@ -93,22 +122,23 @@ public sealed partial class VimbaCam
                 throw new NotSupportedException($"Pixel format {frame.PixelFormat} is not supported!");
 
             const string streamID = "";
-            int payloadSize = (int)frame.BufferSize;
-            ulong timeStamp = (ulong)DateTime.Now.Ticks; // ToDo: Convert camera timestamp to PC ticks (requires camera-specific timestamp conversion).
+            int payloadSize = checked((int)frame.BufferSize);
+            ulong timeStamp = ToPcTicks(frame.Timestamp);
 
             byte[] imageData = new byte[payloadSize];
             Marshal.Copy(frame.ImageData, imageData, 0, payloadSize);
 
-            // ToDo: Handle PaddingX and PaddingY for row padding (requires GcBuffer to support non-tightly packed image data).
-            // Only necessary for 3rd-party cameras (Allied Vision use tightly packed image data).
-            // Use LinePitch feature to determine if padding is present.
+            // Get LinePitch from camera if available, otherwise assume tightly packed.
+            var linePitch = GetInteger("LinePitch");
+            uint paddingX = CalculatePaddingX(frame.Width, pixelFormat, linePitch?.Value);
 
             var buffer = new GcBuffer(imageData,
                                       frame.Width,
                                       frame.Height,
                                       pixelFormat,
                                       (long)frame.Id,
-                                      timeStamp);
+                                      timeStamp,
+                                      paddingX);
 
             OnNewBuffer(new NewBufferEventArgs(streamID,
                                                DateTime.Now,
@@ -122,6 +152,48 @@ public sealed partial class VimbaCam
             if (GcLibrary.Logger.IsEnabled(LogLevel.Warning))
                 GcLibrary.Logger.LogWarning(ex, "Unsuccessful buffer transfer in Device: {modelName} (ID: {uniqueID})", DeviceInfo.ModelName, DeviceInfo.UniqueID);
         }
+    }
+
+    internal static uint CalculatePaddingX(uint width, PixelFormat pixelFormat, long? linePitch)
+    {
+        if (linePitch == null)
+            return 0;
+
+        long rowBits = checked((long)width * GenICamHelper.GetBitsPerPixel(pixelFormat));
+        long minimumRowBytes = checked((rowBits + 7) / 8);
+        if (linePitch.Value < minimumRowBytes)
+            throw new InvalidOperationException($"Camera line pitch ({linePitch.Value} bytes) is smaller than the image row size ({minimumRowBytes} bytes) for {width} pixels in {pixelFormat} format.");
+
+        long padding = linePitch.Value - minimumRowBytes;
+        if (padding > uint.MaxValue)
+            throw new InvalidOperationException($"Camera row padding ({padding} bytes) exceeds the supported maximum.");
+
+        return (uint)padding;
+    }
+
+    private double GetTimestampTickFrequency()
+    {
+        var frequency = GetInteger("GevTimestampTickFrequency");
+        return frequency is { Value: > 0 } ? frequency.Value : DefaultTimestampTickFrequency;
+    }
+
+    private ulong ToPcTicks(ulong cameraTimestamp)
+    {
+        if (cameraTimestamp == 0)
+            return (ulong)DateTime.Now.Ticks;
+
+        if (_cameraTimestamp0 == 0)
+        {
+            _cameraTimestamp0 = cameraTimestamp;
+            _pcTimestamp0 = DateTime.Now.Ticks;
+        }
+
+        if (cameraTimestamp < _cameraTimestamp0)
+            return (ulong)DateTime.Now.Ticks;
+
+        double elapsedPcTicks = (cameraTimestamp - _cameraTimestamp0) / _timestampTickFrequency * TimeSpan.TicksPerSecond;
+        double synchronizedTicks = _pcTimestamp0 + Math.Round(elapsedPcTicks);
+        return (ulong)Math.Clamp(synchronizedTicks, 0d, DateTime.MaxValue.Ticks);
     }
 
     #endregion

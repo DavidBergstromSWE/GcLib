@@ -53,7 +53,7 @@ public sealed partial class VimbaCam
     /// <inheritdoc/>
     protected override GcString GetString(string parameterName)
     {
-        if (!Parameters.IsImplemented(parameterName) || GetFeature(parameterName)  is not IStringFeature feature)
+        if (!Parameters.IsImplemented(parameterName) || GetFeature(parameterName) is not IStringFeature feature)
             return null; // Return null if the feature is not found or not a string feature.
         return feature.IsReadable() ? ToGcString(feature) : Parameters[parameterName] as GcString;
     }
