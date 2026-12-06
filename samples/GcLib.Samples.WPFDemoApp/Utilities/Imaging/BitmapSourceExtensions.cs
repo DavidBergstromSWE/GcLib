@@ -20,7 +20,6 @@ internal static class BitmapSourceExtensions
     public static BitmapSource ToBitmapSource(this GcBuffer buffer)
     {
         var pixelFormat = GetMediaPixelFormat(buffer.PixelFormat);
-        //var stride = CalculateStride((int)buffer.Width, pixelFormat);
         var stride = buffer.GetStride();
 
         return BitmapSource.Create(pixelWidth: (int)buffer.Width,
@@ -54,17 +53,5 @@ internal static class BitmapSourceExtensions
             //PixelFormat.RGBa16 or PixelFormat.BGRa16 => System.Windows.Media.PixelFormats.Prgba64,
             _ => throw new NotSupportedException("Pixelformat is not supported!"),
         };
-    }
-
-    /// <summary>
-    /// Calculates the stride (bytes per row) of an image.
-    /// </summary>
-    /// <param name="width">Width of image (number of pixels).</param>
-    /// <param name="pixelFormat">Pixel format.</param>
-    /// <returns>Stride in bytes.</returns>
-    private static int CalculateStride(int width, System.Windows.Media.PixelFormat pixelFormat)
-    {
-        int bytesPerPixel = (pixelFormat.BitsPerPixel + 7) / 8;
-        return 4 * ((width * bytesPerPixel + 3) / 4);
     }
 }
