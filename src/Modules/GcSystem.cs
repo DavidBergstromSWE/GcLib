@@ -41,6 +41,11 @@ public sealed class GcSystem : IDeviceProvider, IEnumerable<GcDeviceInfo>, IDisp
     /// </summary>
     private readonly Lock _stateLock = new();
 
+    /// <summary>
+    /// True after disposal starts, preventing new device opens.
+    /// </summary>
+    private bool _disposed;
+
     #endregion
 
     #region Constructors
@@ -172,6 +177,8 @@ public sealed class GcSystem : IDeviceProvider, IEnumerable<GcDeviceInfo>, IDisp
         // Find index of camera in device list using string identifier.
         lock (_stateLock)
         {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+
             int index = _availableDevices.FindIndex(x => x.UniqueID == uniqueID);
             if (index == -1)
                 throw new ArgumentException($"Device with ID {uniqueID} not found!");
@@ -195,6 +202,12 @@ public sealed class GcSystem : IDeviceProvider, IEnumerable<GcDeviceInfo>, IDisp
         // Add device to list of connected devices.
         lock (_stateLock)
         {
+            if (_disposed)
+            {
+                device.Close();
+                throw new ObjectDisposedException(nameof(GcSystem));
+            }
+
             if (_connectedDevices.Any(connectedDevice => connectedDevice.DeviceInfo.UniqueID == deviceInfo.UniqueID))
             {
                 device.Close();
@@ -237,6 +250,9 @@ public sealed class GcSystem : IDeviceProvider, IEnumerable<GcDeviceInfo>, IDisp
 
         try
         {
+            lock (_stateLock)
+                _disposed = true;
+
             // Close all connected devices.
             List<GcDevice> connectedDevicesSnapshot;
             lock (_stateLock)

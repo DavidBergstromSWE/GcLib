@@ -334,6 +334,20 @@ public class GcSystemTests
     }
 
     [TestMethod]
+    public void Dispose_OpenDeviceAfterDispose_ThrowsObjectDisposedException()
+    {
+        // Arrange
+        _system = new GcSystem();
+        _system.UpdateDeviceList();
+
+        // Act
+        _system.Dispose();
+
+        // Assert
+        Assert.Throws<ObjectDisposedException>(() => _system.OpenDevice("VirtualCam1"));
+    }
+
+    [TestMethod]
     public void Dispose_CanBeInstantiatedAgain()
     {
         // Arrange

@@ -74,6 +74,9 @@ public sealed class GcDeviceInfo(string vendorName, string modelName, string ser
 
     public bool Equals(GcDeviceInfo other)
     {
+        if (other is null)
+            return false;
+
         return VendorName.Equals(other.VendorName, StringComparison.OrdinalIgnoreCase)
                && ModelName.Equals(other.ModelName, StringComparison.OrdinalIgnoreCase)
                && SerialNumber.Equals(other.SerialNumber, StringComparison.OrdinalIgnoreCase)

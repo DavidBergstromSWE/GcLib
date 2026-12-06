@@ -76,6 +76,33 @@ public class GcDeviceTests
     }
 
     [TestMethod]
+    public void OpenDataStream_ClosedExistingID_ReturnsNewStream()
+    {
+        // Arrange
+        _device = new Mock<MockableCam>();
+        var firstStream = _device.Object.OpenDataStream("DataStream123");
+        firstStream.Close();
+
+        // Act
+        var secondStream = _device.Object.OpenDataStream(firstStream.StreamID);
+
+        // Assert
+        Assert.AreNotSame(firstStream, secondStream);
+        Assert.IsTrue(secondStream.IsOpen);
+    }
+
+    [TestMethod]
+    public void OpenDataStream_AfterDeviceClose_ThrowsObjectDisposedException()
+    {
+        // Arrange
+        _device = new Mock<MockableCam> { CallBase = true };
+        _device.Object.Close();
+
+        // Act/Assert
+        Assert.Throws<ObjectDisposedException>(() => _device.Object.OpenDataStream("DataStream123"));
+    }
+
+    [TestMethod]
     public void OpenDataStream_ExistingIDProvided_ReturnsSameStream()
     {
         // Arrange

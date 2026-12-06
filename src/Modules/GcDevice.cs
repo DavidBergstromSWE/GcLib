@@ -230,13 +230,20 @@ public abstract partial class GcDevice : IBufferProducer, IStreamCoordinator, IE
     {
         lock (_dataStreamListLock)
         {
+            ObjectDisposedException.ThrowIf(_isClosed, this);
+
             // If ID is empty then create a unique one using Guid.
             if (string.IsNullOrEmpty(dataStreamID))
                 dataStreamID = Guid.NewGuid().ToString();
             else
-                // else return datastream with ID if available in the list of datastreams.
+                // Else return an open datastream with the ID if available in the list.
                 if (_dataStreamList.TryGetValue(dataStreamID, out GcDataStream value))
-                    return value;
+                {
+                    if (value.IsOpen)
+                        return value;
+
+                    _dataStreamList.Remove(dataStreamID);
+                }
 
             // Create new datastream on the device, using unique ID.
             var dataStream = new GcDataStream(bufferProducer: this, dataStreamID: dataStreamID, outputQueueCapacity: 4, deliveryMode: deliveryMode);

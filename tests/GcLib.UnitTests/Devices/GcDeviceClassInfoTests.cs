@@ -34,6 +34,16 @@ public class GcDeviceClassInfoTests
     }
 
     [TestMethod]
+    public void GcDeviceInfo_EqualsNull_ReturnsFalse()
+    {
+        // Arrange
+        var info = new GcDeviceInfo("Vendor", "Model", "Serial", "Id", new GcDeviceClassInfo("X", "Y", typeof(MockableCam)));
+
+        // Act/Assert
+        Assert.IsFalse(info.Equals((GcDeviceInfo)null));
+    }
+
+    [TestMethod]
     public void ToString_ReturnsDeviceTypeToString()
     {
         // Arrange
