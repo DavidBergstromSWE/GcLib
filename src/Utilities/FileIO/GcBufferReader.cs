@@ -363,7 +363,7 @@ public sealed class GcBufferReader : IDisposable
     /// </summary>
     /// <param name="imageHeader">Image header data.</param>
     /// <returns>Timestamp.</returns>
-    private static ulong GetTimeStamp(Span<byte> imageHeader)
+    private static ulong GetTimeStamp(ReadOnlySpan<byte> imageHeader)
     {
         return BitConverter.ToUInt64(imageHeader.Slice(sizeof(ulong), sizeof(ulong)));
     }
@@ -373,7 +373,7 @@ public sealed class GcBufferReader : IDisposable
     /// </summary>
     /// <param name="imageHeader">Image header data.</param>
     /// <returns>Width (number of pixels).</returns>
-    private static uint GetWidth(Span<byte> imageHeader)
+    private static uint GetWidth(ReadOnlySpan<byte> imageHeader)
     {
         return BitConverter.ToUInt32(imageHeader.Slice(sizeof(ulong) + sizeof(ulong), sizeof(uint)));
     }
@@ -383,7 +383,7 @@ public sealed class GcBufferReader : IDisposable
     /// </summary>
     /// <param name="imageHeader">Image header data.</param>
     /// <returns>Height (number of pixels).</returns>
-    private static uint GetHeight(Span<byte> imageHeader)
+    private static uint GetHeight(ReadOnlySpan<byte> imageHeader)
     {
         return BitConverter.ToUInt32(imageHeader.Slice(sizeof(ulong) + sizeof(ulong) + sizeof(int), sizeof(uint)));
     }
@@ -393,7 +393,7 @@ public sealed class GcBufferReader : IDisposable
     /// </summary>
     /// <param name="imageHeader">Image header data.</param>
     /// <returns>Pixel format.</returns>
-    private static PixelFormat GetPixelFormat(Span<byte> imageHeader)
+    private static PixelFormat GetPixelFormat(ReadOnlySpan<byte> imageHeader)
     {
         return (PixelFormat)BitConverter.ToInt32(imageHeader.Slice(sizeof(ulong) + sizeof(ulong) + sizeof(int) + sizeof(int), sizeof(int)));
     }
@@ -403,7 +403,7 @@ public sealed class GcBufferReader : IDisposable
     /// </summary>
     /// <param name="imageHeader">Image header data.</param>
     /// <returns>Pixel dynamic range maximum.</returns>
-    private static uint GetDynamicRangeMax(Span<byte> imageHeader)
+    private static uint GetDynamicRangeMax(ReadOnlySpan<byte> imageHeader)
     {
         return BitConverter.ToUInt32(imageHeader.Slice(sizeof(ulong) + sizeof(ulong) + sizeof(int) + sizeof(int) + sizeof(int), sizeof(uint)));
     }

@@ -93,7 +93,7 @@ public abstract partial class GcDevice : IBufferProducer
             ArgumentNullException.ThrowIfNull(device.DeviceInfo);
 
             _device = device;
-            _parameterDict = new Dictionary<string, GcParameter>(parameters.ToDictionary(x => x.Name, x => x));
+            _parameterDict = [with(parameters.ToDictionary(x => x.Name, x => x))];
             FailedParameters = new List<string>(failedParameters).AsReadOnly();
             Name = _device.DeviceInfo.UniqueID;
 

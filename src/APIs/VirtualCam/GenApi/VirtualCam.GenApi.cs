@@ -60,7 +60,7 @@ public sealed partial class VirtualCam
         /// <summary>
         /// Synchronization object for acquisition start/stop/frame callback.
         /// </summary>
-        private readonly object _acquisitionSync = new();
+        private readonly System.Threading.Lock _acquisitionSync = new();
 
         #endregion
 

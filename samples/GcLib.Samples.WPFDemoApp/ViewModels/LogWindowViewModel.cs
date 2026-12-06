@@ -34,7 +34,7 @@ internal sealed partial class LogWindowViewModel : ObservableObject
     /// <summary>
     /// Available log levels.
     /// </summary>
-    public static ObservableCollection<LogEventLevel> LogLevels => new(Enum.GetValues<LogEventLevel>());
+    public static ObservableCollection<LogEventLevel> LogLevels => [with(Enum.GetValues<LogEventLevel>())];
 
     /// <summary>
     /// Selected minimum log level.
@@ -90,7 +90,7 @@ internal sealed partial class LogWindowViewModel : ObservableObject
     private void RefreshLogView()
     {
         // Retrieve new list of log events, filtered to selected minimum level.
-        LogEvents = new(_logModel.RetrieveLogs(MinimumLogLevel));
+        LogEvents = [with(_logModel.RetrieveLogs(MinimumLogLevel))];
     }
 
     #endregion
