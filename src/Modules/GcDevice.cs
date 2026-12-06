@@ -32,6 +32,16 @@ public abstract partial class GcDevice : IBufferProducer, IStreamCoordinator, IE
     private readonly Lock _acquisitionLock = new();
 
     /// <summary>
+    /// Synchronizes close operations and prevents reentrant close notifications.
+    /// </summary>
+    private readonly Lock _closeLock = new();
+
+    /// <summary>
+    /// True after this device has begun closing.
+    /// </summary>
+    private bool _isClosed;
+
+    /// <summary>
     /// Tracks datastreams with active acquisitions.
     /// </summary>
     private readonly HashSet<string> _activeDataStreamAcquisitions = [];
@@ -242,6 +252,18 @@ public abstract partial class GcDevice : IBufferProducer, IStreamCoordinator, IE
     /// Close device by shutting down all opened datastreams.
     /// </summary>
     public void Close()
+    {
+        lock (_closeLock)
+        {
+            if (_isClosed)
+                return;
+
+            _isClosed = true;
+            CloseCore();
+        }
+    }
+
+    private void CloseCore()
     {
         Exception closeException = null;
 

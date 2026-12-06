@@ -222,6 +222,25 @@ public class GcDeviceTests
     }
 
     [TestMethod]
+    public void Close_ClosedEventCallsCloseAgain_DoesNotRaiseClosedTwice()
+    {
+        // Arrange
+        _device = new Mock<MockableCam> { CallBase = true };
+        int eventCounter = 0;
+        _device.Object.Closed += (s, e) =>
+        {
+            eventCounter++;
+            _device.Object.Close();
+        };
+
+        // Act
+        _device.Object.Close();
+
+        // Assert
+        Assert.AreEqual(1, eventCounter);
+    }
+
+    [TestMethod]
     public void Close_OpenDataStream_DataStreamIsClosed()
     {
         // Arrange

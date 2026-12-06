@@ -95,6 +95,11 @@ public sealed class GcDataStream(IBufferProducer bufferProducer, string dataStre
     /// </summary>
     private IDisposable _bufferSinkRegistration;
 
+    /// <summary>
+    /// Tracks execution inside the asynchronous buffer dispatch loop.
+    /// </summary>
+    private readonly AsyncLocal<bool> _isDispatchingBuffers = new();
+
     #endregion
 
     #region Properties
@@ -475,24 +480,12 @@ public sealed class GcDataStream(IBufferProducer bufferProducer, string dataStre
     /// </summary>
     private void StopEventDispatchPipeline()
     {
-        // Cancel the dispatch task and signal that no more buffers will be queued.
-        _eventDispatchCancellationTokenSource?.Cancel();
+        // Complete the channel so queued buffers can drain before the dispatch task exits.
         _eventDispatchChannel?.Writer.TryComplete();
 
-        try
-        {
-            // Wait for the dispatch task to complete, handling cancellation exceptions gracefully.
-            _eventDispatchTask?.Wait();
-        }
-        catch (AggregateException ex) when (ex.InnerExceptions.Count == 1 && ex.InnerException is OperationCanceledException)
-        {
-            // Ignore OperationCanceledException, which is expected when the task is canceled. Only rethrow if cancellation was not requested.
-            if (_eventDispatchCancellationTokenSource?.IsCancellationRequested == false)
-                throw;
-        }
-        catch (OperationCanceledException)
-        {
-        }
+        Task dispatchTask = _eventDispatchTask;
+        if (dispatchTask != null && _isDispatchingBuffers.Value == false)
+            dispatchTask.Wait();
 
         // Dispose of the cancellation token source and reset the dispatch task and channel references.
         _eventDispatchCancellationTokenSource?.Dispose();
@@ -536,23 +529,31 @@ public sealed class GcDataStream(IBufferProducer bufferProducer, string dataStre
         // Get the reader for the channel.
         ChannelReader<GcBuffer> reader = _eventDispatchChannel.Reader;
 
-        // Continuously read buffers from the channel and invoke the BufferTransferred event.
-        while (await reader.WaitToReadAsync(cancellationToken).ConfigureAwait(false))
+        _isDispatchingBuffers.Value = true;
+        try
         {
-            // Read all available buffers from the channel.
-            while (reader.TryRead(out GcBuffer buffer))
+            // Continuously read buffers from the channel and invoke the BufferTransferred event.
+            while (await reader.WaitToReadAsync(CancellationToken.None).ConfigureAwait(false))
             {
-                try
+                // Read all available buffers from the channel.
+                while (reader.TryRead(out GcBuffer buffer))
                 {
-                    // Invoke the BufferTransferred event for the buffer.
-                    OnBufferTransferred(buffer);
-                }
-                catch (Exception ex)
-                {
-                    if (GcLibrary.Logger.IsEnabled(LogLevel.Error))
-                        GcLibrary.Logger.LogError(ex, "Unhandled exception while delivering a buffer to datastream {StreamId}", StreamID);
+                    try
+                    {
+                        // Invoke the BufferTransferred event for the buffer.
+                        OnBufferTransferred(buffer);
+                    }
+                    catch (Exception ex)
+                    {
+                        if (GcLibrary.Logger.IsEnabled(LogLevel.Error))
+                            GcLibrary.Logger.LogError(ex, "Unhandled exception while delivering a buffer to datastream {StreamId}", StreamID);
+                    }
                 }
             }
+        }
+        finally
+        {
+            _isDispatchingBuffers.Value = false;
         }
     }
 

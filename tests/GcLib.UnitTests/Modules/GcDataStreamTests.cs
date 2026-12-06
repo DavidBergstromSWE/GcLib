@@ -579,6 +579,54 @@ public class GcDataStreamTests
     }
 
     [TestMethod]
+    public void OnNewBuffer_Asynchronous_SubscriptionCanStopDatastream()
+    {
+        // Arrange
+        _dataStream = new GcDataStream(_mockDevice.Object, Guid.NewGuid().ToString(), deliveryMode: AcquisitionDeliveryMode.Asynchronous);
+        _dataStream.Start();
+        using var signal = new ManualResetEventSlim(false);
+        int eventCounter = 0;
+        _dataStream.BufferTransferred += (s, e) =>
+        {
+            eventCounter++;
+            _dataStream.Stop();
+            signal.Set();
+        };
+
+        // Act
+        RaiseNewBuffer();
+
+        // Assert
+        Assert.IsTrue(signal.Wait(1000, TestContext.CancellationToken));
+        Assert.AreEqual(1, eventCounter);
+        Assert.IsFalse(_dataStream.IsStreaming);
+    }
+
+    [TestMethod]
+    public void OnNewBuffer_AsynchronousFrameLimit_DeliversFinalBufferBeforeStopping()
+    {
+        // Arrange
+        _dataStream = new GcDataStream(_mockDevice.Object, Guid.NewGuid().ToString(), deliveryMode: AcquisitionDeliveryMode.Asynchronous);
+        _dataStream.Start(1);
+        using var signal = new ManualResetEventSlim(false);
+        int eventCounter = 0;
+        _dataStream.BufferTransferred += (s, e) =>
+        {
+            eventCounter++;
+            signal.Set();
+        };
+
+        // Act
+        RaiseNewBuffer();
+
+        // Assert
+        Assert.IsTrue(signal.Wait(1000, TestContext.CancellationToken));
+        Assert.AreEqual(1, eventCounter);
+        Assert.AreEqual<ulong>(1, _dataStream.DeliveredFrameCount);
+        Assert.IsFalse(_dataStream.IsStreaming);
+    }
+
+    [TestMethod]
     public void OnNewBuffer_IsStreaming_StatisticsIsUpdated()
     {
         // Arrange
