@@ -638,7 +638,7 @@ public sealed class GcBuffer : IEquatable<GcBuffer>
             int stride = GetStride();
             for (int plane = 0; plane < planes; plane++)
                 for (uint row = 0; row < Height; row++)
-                    Buffer.BlockCopy(ImageData, checked((int)(((long)plane * Height + row) * stride)), result, checked((int)(((long)plane * Height + row) * rowBytes)), rowBytes);
+                    Buffer.BlockCopy(ImageData, checked((int)((plane * Height + row) * stride)), result, checked((int)((plane * Height + row) * rowBytes)), rowBytes);
         }
         else // Bit-level copy for non-byte-aligned rows
         {
@@ -647,8 +647,11 @@ public sealed class GcBuffer : IEquatable<GcBuffer>
                 for (uint row = 0; row < Height; row++)
                     for (uint col = 0; col < Width; col++)
                     {
+                        // Calculate the bit offset for the source pixel in the original image data and the target pixel in the tightly packed result array.
                         long sourceBit = GetPixelBitOffset(row, col, (uint)plane);
-                        long targetBit = (((long)plane * Height + row) * Width + col) * bits;
+                        long targetBit = ((plane * Height + row) * Width + col) * bits;
+
+                        // Extract the pixel value from the source image data and insert it into the target result array.
                         GetBitSpan(ImageData, sourceBit, bits).GetBitRange((int)(sourceBit % 8), bits, sample);
                         GetBitSpan(result, targetBit, bits).SetBitRange((int)(targetBit % 8), bits, sample);
                     }

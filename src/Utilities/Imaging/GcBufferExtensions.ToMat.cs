@@ -77,12 +77,19 @@ public static partial class GcBufferExtensions
         return mat;
     }
 
+    /// <summary>
+    /// Gets the image data in interleaved channel order, tightly packed without padding.
+    /// </summary>
+    /// <param name="buffer">The buffer containing the image data.</param>
+    /// <returns>Image data.</returns>
     private static byte[] GetMatImageData(GcBuffer buffer)
     {
+        // Get the tight image data (without padding) from the buffer.
         byte[] source = buffer.GetTightImageData();
-        if (!GenICamHelper.IsPlanar(buffer.PixelFormat))
+        if (GenICamHelper.IsPlanar(buffer.PixelFormat) == false)
             return source;
 
+        // Interleave planar channels to match Emgu CV's expected channel order (BGR(a)).
         int bytesPerChannel = checked((int)GenICamHelper.GetBitsPerPixelPerChannel(buffer.PixelFormat) / 8);
         int channels = checked((int)buffer.NumChannels);
         int pixels = checked((int)((long)buffer.Width * buffer.Height));
