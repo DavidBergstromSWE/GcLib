@@ -386,6 +386,10 @@ internal class ImageModel : ObservableObject, IXmlSerializable
         // Convert to Mat (allocates new memory to keep raw image data unchanged).
         using var mat = buffer.ToMat(false);
 
+        // Convert BGRA to BGR color space if needed.
+        if (mat.NumberOfChannels == 4)
+            CvInvoke.CvtColor(src: mat, dst: mat, code: ColorConversion.Bgra2Bgr);
+
         // Normalize (to 8 bits).
         if (EmguHelper.GetBitDepth(mat.Depth) > 8)
             CvInvoke.Normalize(src: mat, dst: mat, alpha: 0, beta: 255, normType: NormType.MinMax, dType: DepthType.Cv8U);
