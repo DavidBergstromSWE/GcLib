@@ -20,13 +20,14 @@ Please note that this is not a guarantee that every camera or SDK configuration 
 
 ## Requirements
 
-- .NET 10 SDK.
+- .NET 11 SDK.
 - A 64-bit Windows environment for the included samples and bundled native provider libraries. Individual provider SDKs may have additional operating system, driver, or hardware requirements.
 
 ## Quick start
 
 The following example initializes the library, discovers devices, changes parameters and acquires images. It is based on the [Console sample](samples/GcLib.Samples.ConsoleApp), where a library-included camera emulator ([VirtualCam](src/APIs/VirtualCam)) is used to demonstrate the workflow.
 ```csharp
+using System;
 using GcLib;
 
 // Initialize the library, which discovers the APIs supported on the current system (always needed before the library can be used). 
@@ -58,7 +59,7 @@ GcDataStream dataStream = camera.OpenDataStream();
 dataStream.Start();
 
 // Allow at least one image to be queued up, then retrieve it from the front of the queue.
-dataStream.RetrieveImage(out GcBuffer image2);
+dataStream.RetrieveBuffer(out GcBuffer image2);
 image2.ToMat().Save("image2.tiff");
 
 // Close the camera (this also stops all streaming) and the library.
