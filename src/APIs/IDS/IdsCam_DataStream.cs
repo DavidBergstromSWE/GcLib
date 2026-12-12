@@ -1,7 +1,6 @@
 ﻿using System;
 using System.Runtime.InteropServices;
 using System.Threading;
-using GcLib.Utilities.Imaging;
 using IDSImaging.Peak.API.Core;
 using IDSImaging.Peak.API.Core.Nodes;
 using Microsoft.Extensions.Logging;
@@ -40,7 +39,7 @@ public sealed partial class IdsCam
     #region Public properties
 
     /// <inheritdoc/>
-    public override uint PayloadSize => (uint)_nodeMap.FindNode<IntegerNode>("PayloadSize").Value();
+    public override uint PayloadSize => _dataStream.PayloadSize(); // alternative: (uint)_nodeMap.FindNode<IntegerNode>("PayloadSize").Value();
 
     /// <inheritdoc/>
     public override uint BufferCapacity { get; set; }
@@ -99,7 +98,8 @@ public sealed partial class IdsCam
 
         // Stop image acquisition thread.
         _threadIsRunning = false;
-        _imageAcquisitionThread.Join();
+        if (_imageAcquisitionThread != null && ReferenceEquals(Thread.CurrentThread, _imageAcquisitionThread) == false)
+            _imageAcquisitionThread.Join();
 
         // Stop acquisition on datastream and device.
         _dataStream.StopAcquisition(AcquisitionStopMode.Default);
@@ -145,7 +145,7 @@ public sealed partial class IdsCam
                 if (buffer.HasNewData())
                 {
                     // Raise new buffer event.
-                    OnNewBuffer(new NewBufferEventArgs(ToGcBuffer(buffer), DateTime.Now));
+                    OnNewBuffer(ToNewBufferEventArgs(buffer));
 
                     // Release buffer to the datastream for reuse.
                     _dataStream.QueueBuffer(buffer);
@@ -169,23 +169,30 @@ public sealed partial class IdsCam
     }
 
     /// <summary>
-    /// Converts a buffer from the IDSImaging Peak API to a GcBuffer containing the image data and metadata.
+    /// Converts a buffer from the IDSImaging Peak API to stream-transfer event data.
     /// </summary>
     /// <param name="buffer">The buffer to convert.</param>
-    /// <returns>The converted <see cref="GcBuffer"/>.</returns>
-    private GcBuffer ToGcBuffer(IDSImaging.Peak.API.Core.Buffer buffer)
+    /// <returns>Event data containing stream information and acquired buffer.</returns>
+    private NewBufferEventArgs ToNewBufferEventArgs(IDSImaging.Peak.API.Core.Buffer buffer)
     {
-        // Extract image data from buffer.
-        byte[] imageData = new byte[buffer.Size()];
-        Marshal.Copy(buffer.BasePtr(), imageData, 0, (int)buffer.Size());
+        int payloadSize = (int)buffer.Size();
+        var sourcePtr = buffer.BasePtr();
 
-        return new GcBuffer(imageData: imageData,
-                            width: buffer.Width(),
-                            height: buffer.Height(),
-                            pixelFormat: (PixelFormat)buffer.PixelFormat(),
-                            pixelDynamicRangeMax: GenICamHelper.GetPixelDynamicRangeMax((PixelFormat)buffer.PixelFormat()),
-                            frameID: (long)buffer.FrameID(),
-                            timeStamp: _pcTime0 + (ulong)Math.Round(buffer.Timestamp_ns() / 100d));
+        byte[] imageData = new byte[payloadSize];
+        Marshal.Copy(sourcePtr, imageData, 0, payloadSize);
+
+        var gcBuffer = new GcBuffer(imageData,
+                                    buffer.Width(),
+                                    buffer.Height(),
+                                    (PixelFormat)buffer.PixelFormat(),
+                                    (long)buffer.FrameID(),
+                                    _pcTime0 + (ulong)Math.Round(buffer.Timestamp_ns() / 100d),
+                                    buffer.XPadding(),
+                                    buffer.YPadding());
+
+        return new NewBufferEventArgs(string.Empty,
+                                      DateTime.Now,
+                                      gcBuffer);
     }
 
     #endregion

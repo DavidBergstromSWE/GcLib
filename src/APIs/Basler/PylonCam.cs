@@ -2,13 +2,14 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Basler.Pylon;
+using GcLib.Utilities.FileIO;
 
 namespace GcLib;
 
 /// <summary>
 /// Vendor-specific device class providing an interface to pylon .NET API from Basler.
 /// </summary>
-public sealed partial class PylonCam : GcDevice, IDeviceEnumerator, IDeviceClassDescriptor
+public sealed partial class PylonCam : GcDevice<PylonCam>, IDeviceFactory<PylonCam>
 {
     #region Fields
 
@@ -72,10 +73,10 @@ public sealed partial class PylonCam : GcDevice, IDeviceEnumerator, IDeviceClass
 
     #endregion
 
-    #region Public methods
+    #region Protected methods
 
     /// <inheritdoc/>
-    public override void Close()
+    protected override void OnDeviceClosed()
     {
         // Stop acquisition (if running).
         if (IsAcquiring)
@@ -87,8 +88,6 @@ public sealed partial class PylonCam : GcDevice, IDeviceEnumerator, IDeviceClass
             _camera.Close();
 
         _camera.Dispose();
-
-        base.Close();
     }
 
     #endregion
@@ -128,14 +127,24 @@ public sealed partial class PylonCam : GcDevice, IDeviceEnumerator, IDeviceClass
 
     #endregion
 
-    #region IDeviceEnumerator
+    #region IDeviceFactory
 
     /// <inheritdoc/>
-    public static List<GcDeviceInfo> EnumerateDevices()
+    public static void Initialize()
     {
         // Initialize pylon runtime (if not already initialized).
         PylonRuntime.Initialize();
 
+        // Update device class info (with version of initialized library).
+        DeviceClassInfo = new GcDeviceClassInfo("Pylon", Library.VersionInfo.ToString(), typeof(PylonCam));
+    }
+
+    /// <inheritdoc/>
+    public static GcDeviceClassInfo DeviceClassInfo { get; private set; } = new GcDeviceClassInfo("Pylon", FileHelper.GetAssemblyFileVersion("Basler.Pylon.dll"), typeof(PylonCam));
+
+    /// <inheritdoc/>
+    public static List<GcDeviceInfo> EnumerateDevices()
+    {
         // Note: The following lines can be uncommented for testing purposes to enable camera emulation and enumerate camera emulators.
         //Environment.SetEnvironmentVariable("PYLON_CAMEMU", "1"); // Enable camera emulation (for testing purposes).
         //var cameraInfos = CameraFinder.Enumerate(DeviceType.CameraEmulator); // Only enumerate available camera emulators (for testing purposes).
@@ -145,18 +154,17 @@ public sealed partial class PylonCam : GcDevice, IDeviceEnumerator, IDeviceClass
     }
 
     /// <inheritdoc/>
-    public static void Dispose()
+    public static PylonCam CreateDevice(GcDeviceInfo deviceInfo)
+    {
+        return new PylonCam(deviceInfo.UniqueID);
+    }
+
+    /// <inheritdoc/>
+    public static void Release()
     {
         // Terminate pylon runtime (if initialized).
         PylonRuntime.Terminate();
     }
-
-    #endregion
-
-    #region IDeviceClassDescriptor
-
-    /// <inheritdoc/>
-    public static GcDeviceClassInfo DeviceClassInfo { get; } = new GcDeviceClassInfo("Pylon", Library.VersionInfo.ToString(), typeof(PylonCam));
 
     #endregion
 }

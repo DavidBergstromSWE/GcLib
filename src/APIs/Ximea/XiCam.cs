@@ -10,9 +10,14 @@ namespace GcLib;
 /// <summary>
 /// Vendor-specific device class providing an interface to xiAPI.NET from Ximea GmbH.
 /// </summary>
-public sealed partial class XiCam : GcDevice, IDeviceEnumerator, IDeviceClassDescriptor
+public sealed partial class XiCam : GcDevice<XiCam>, IDeviceFactory<XiCam>
 {
     #region Fields
+
+    /// <summary>
+    /// Stores the shared xiCamEnum instance.
+    /// </summary>
+    private static xiCamEnum _xiCamEnum;
 
     /// <summary>
     /// Camera device.
@@ -51,58 +56,81 @@ public sealed partial class XiCam : GcDevice, IDeviceEnumerator, IDeviceClassDes
             _xiCam.OpenDeviceBy(OPEN_BY.OPEN_BY_SN, deviceID);
         }
 
-        // Update device info.
-        _xiCam.GetParam(PRM.DEVICE_NAME, out string deviceName);
-        _xiCam.GetParam(PRM.DEVICE_SN, out string serialNumber);
-        _xiCam.GetParam(PRM.DEVICE_ID, out string ID);
-
-        DeviceInfo = new GcDeviceInfo(vendorName: "Ximea",
-                                      modelName: deviceName,
-                                      serialNumber: serialNumber,
-                                      uniqueID: ID.Replace("\0", string.Empty), // remove null characters
-                                      deviceClass: DeviceClassInfo,
-                                      isAccessible: false,
-                                      isOpen: true);
-
-        // Set default buffer policy.
-        BufferPolicy = BUFFERPOLICY.UNSAFE;
-
-        // Initialize some suitable camera settings. (remove?)
         try
         {
-            _xiCam.SetParam(PRM.GAIN, 0);
-            _xiCam.SetParam(PRM.EXPOSURE, 10000);
-            _xiCam.SetParam(PRM.ACQ_TIMING_MODE, ACQ_TIMING_MODE.FRAME_RATE_LIMIT);
-            _xiCam.SetParam(PRM.FRAMERATE, 30);
+            // Update device info.
+            _xiCam.GetParam(PRM.DEVICE_NAME, out string deviceName);
+            _xiCam.GetParam(PRM.DEVICE_SN, out string serialNumber);
+            _xiCam.GetParam(PRM.DEVICE_ID, out string ID);
+
+            DeviceInfo = new GcDeviceInfo(vendorName: "Ximea",
+                                          modelName: deviceName,
+                                          serialNumber: serialNumber,
+                                          uniqueID: ID.Replace("\0", string.Empty),
+                                          deviceClass: DeviceClassInfo,
+                                          isAccessible: false,
+                                          isOpen: true);
+
+            BufferPolicy = BUFFERPOLICY.SAFE;
+            BufferCapacity = 4;
+
+            try
+            {
+                _xiCam.SetParam(PRM.GAIN, 0);
+                _xiCam.SetParam(PRM.EXPOSURE, 10000);
+                _xiCam.SetParam(PRM.ACQ_TIMING_MODE, ACQ_TIMING_MODE.FRAME_RATE_LIMIT);
+                _xiCam.SetParam(PRM.FRAMERATE, 30);
+            }
+            catch (xiExc ex)
+            {
+                if (GcLibrary.Logger.IsEnabled(LogLevel.Warning))
+                    GcLibrary.Logger.LogWarning(ex, "Could not set all default camera settings for {ID}", ID);
+            }
+
+            Parameters = ImportParameters();
+
+            _checkConnectionTimer = new Timer()
+            {
+                Interval = 3000,
+                AutoReset = true
+            };
+            _checkConnectionTimer.Elapsed += CheckConnection;
+            _checkConnectionTimer.Start();
         }
-        catch (xiExc)
+        catch (Exception initializationException)
         {
-            //
+            var failures = new List<Exception> { initializationException };
+            try
+            {
+                _checkConnectionTimer?.Dispose();
+            }
+            catch (Exception timerException)
+            {
+                failures.Add(timerException);
+            }
+            try
+            {
+                _xiCam.CloseDevice();
+            }
+            catch (Exception closeException)
+            {
+                failures.Add(closeException);
+            }
+            if (failures.Count > 1)
+                throw new AggregateException("Camera initialization and cleanup failed.", failures);
+            throw;
         }
-
-        // Initialize properties.
-        BufferCapacity = 4;
-
-        // Retrieve collection of camera parameters.
-        Parameters = ImportParameters();
-
-        // Start periodic checking of device connection validity.
-        _checkConnectionTimer = new Timer()
-        {
-            Interval = 3000, // milliseconds
-            AutoReset = true
-        };
-        _checkConnectionTimer.Elapsed += CheckConnection;
-        _checkConnectionTimer.Start();
     }
 
     #endregion
 
-    #region Public methods
+    #region Protected methods
 
     /// <inheritdoc/>
-    public override void Close()
+    protected override void OnDeviceClosed()
     {
+        StopAcquisition();
+
         // Stop connection checking timer and dispose of it.
         _checkConnectionTimer.Stop();
         try
@@ -113,9 +141,6 @@ public sealed partial class XiCam : GcDevice, IDeviceEnumerator, IDeviceClassDes
         {
             //
         }
-
-        // Stops active acquisitions on device and closes datastream.
-        base.Close();
 
         // Close device (will take long time if connection was lost! show dialog?).
         _xiCam.CloseDevice();
@@ -156,42 +181,48 @@ public sealed partial class XiCam : GcDevice, IDeviceEnumerator, IDeviceClassDes
 
     #endregion
 
-    #region IDeviceEnumerator
+    #region IDeviceFactory
 
-    /// <summary>
-    /// Enumerates and returns a list of available devices of type <see cref="XiCam"/>.
-    /// </summary>
-    /// <returns>List of available devices.</returns>
+    /// <inheritdoc/>
+    public static void Initialize()
+    {
+        // Initialize device enumerator.
+        _xiCamEnum = new xiCamEnum(); // Force loading of library.
+    }
+
+    /// <inheritdoc/>
+    public static GcDeviceClassInfo DeviceClassInfo { get; } = new GcDeviceClassInfo("xiApi.NET", FileHelper.GetAssemblyFileVersion("xiApi.NETX64.dll"), typeof(XiCam));
+
+    /// <inheritdoc/>
     public static List<GcDeviceInfo> EnumerateDevices()
     {
-        var xiCamEnum = new xiCamEnum();
-        int cameraCount = xiCamEnum.ReEnumerate();
+        int cameraCount = _xiCamEnum.ReEnumerate();
         var deviceList = new List<GcDeviceInfo>(cameraCount);
         for (int i = 0; i < cameraCount; i++)
         {
             // ToDo: Add method to check if camera is accessible or not (opened in another application)
 
             deviceList.Add(new GcDeviceInfo(vendorName: "Ximea",
-                                            modelName: xiCamEnum.GetDevNameById(i),
-                                            serialNumber: xiCamEnum.GetSerialNumById(i),
-                                            uniqueID: xiCamEnum.GetSerialNumById(i),
-                                            userDefinedName: xiCamEnum.GetDeviceUserIdById(i),
+                                            modelName: _xiCamEnum.GetDevNameById(i),
+                                            serialNumber: _xiCamEnum.GetSerialNumById(i),
+                                            uniqueID: _xiCamEnum.GetSerialNumById(i),
+                                            userDefinedName: _xiCamEnum.GetDeviceUserIdById(i),
                                             deviceClass: DeviceClassInfo));
         }
         return deviceList;
     }
 
-    public static void Dispose()
+    /// <inheritdoc/>
+    public static XiCam CreateDevice(GcDeviceInfo deviceInfo)
     {
-        // No specific cleanup required for xiAPI.NET
+        return new XiCam(deviceInfo.UniqueID);
     }
 
-    #endregion
-
-    #region IDeviceClassDescriptor
-
     /// <inheritdoc/>
-    public static GcDeviceClassInfo DeviceClassInfo { get; } = new GcDeviceClassInfo("xiApi.NET", FileHelper.GetAssemblyFileVersion("xiApi.NETX64.dll"), typeof(XiCam));
+    public static void Release()
+    {
+        _xiCamEnum = null;
+    }
 
     #endregion
 }

@@ -1,20 +1,84 @@
-Library providing a common interface to control settings and streaming of [GenICam/GenTL](https://www.emva.org/standards-technology/genicam/)-standardized cameras in .NET, using underlying APIs from supported third-party providers.
-GcLib essentially works like a wrapper around the external APIs, hiding their specific implementations and enabling the same code to be used regardless of the camera or vendor.
+# GcLib
 
-Currently supported APIs are: 
-[Pleora eBUS SDK](https://www.pleora.com/machine-vision-connectivity/ebus-sdk/) (v6.4),
-[Ximea xiAPI.NET](https://www.ximea.com/support/wiki/apis/xiAPINET) (v4.33),
-[FLIR Spinnaker SDK](https://www.teledynevisionsolutions.com/products/spinnaker-sdk/?model=Spinnaker%20SDK&vertical=machine%20vision&segment=iis) (v4.3),
-[IDS Peak](https://en.ids-imaging.com/ids-peak.html) (v1.17),
-[PCO SDK](https://www.excelitas.com/product/pco-software-development-kits) (v1.35),
-[Basler Pylon](https://www.baslerweb.com/en/software/pylon/sdk/) (v.12.2) and
-[Allied Vision Vimba](https://www.alliedvision.com/en/support/software-downloads/vimba-x-sdk/vimba-x)) (v1.3.4).
+GcLib is a .NET library that provides a common interface to control settings and streaming of [GenICam/GenTL](https://www.emva.org/standards-technology/genicam/) cameras. The library wraps supported provider APIs, hiding their specific implementations so that applications can use a consistent interface across camera vendors.
 
-> [!NOTE]
-> Please note that some APIs may require a license and driver installation.
+## Supported camera APIs
 
-Contributors are welcome to the project, please see this [short guide](CONTRIBUTING.md) for further info.
+The following provider SDKs and versions are currently integrated in the repository:
 
-Demo apps have been added to the repo to showcase the use and potential of the library. A simple [Console app](samples/GcLib.Samples.ConsoleApp) demonstrates the straightforwardness of setting up and using it. A light-weight [WinForms app](samples/GcLib.Samples.WinFormsDemoApp) and a more complete [WPF demo app](samples/GcLib.Samples.WPFDemoApp) (see screenshot below) demonstrates how to connect to devices detected, change device parameter settings and display live image streams. The demo applications also provide some elementary recording and playback functionality.
+| Provider | SDK | Integrated version |
+| --- | --- | --- |
+| [Pleora](https://www.pleora.com/machine-vision-connectivity/ebus-sdk/) | eBUS SDK | 6.4 |
+| [Ximea](https://www.ximea.com/support/wiki/apis/xiAPINET) | xiAPI.NET | 4.33 |
+| [Teledyne FLIR](https://www.teledynevisionsolutions.com/products/spinnaker-sdk/?model=Spinnaker%20SDK&vertical=machine%20vision&segment=iis) | Spinnaker SDK | 4.3 |
+| [IDS](https://en.ids-imaging.com/ids-peak.html) | IDS Peak | 2.0 |
+| [PCO](https://www.excelitas.com/product/pco-software-development-kits) | PCO SDK | 1.35 |
+| [Basler](https://www.baslerweb.com/en/software/pylon/sdk/) | Pylon | 12.0 |
+| [Allied Vision](https://www.alliedvision.com/en/support/software-downloads/vimba-x-sdk/vimba-x) | Vimba X | 1.3.4 |
 
-![alt text](samples/GcLib.Samples.WPFDemoApp/Resources/Images/WFPDemoApp_screenshot.png)
+Please note that this is not a guarantee that every camera or SDK configuration has been tested. To use a physical camera, install the relevant provider SDK and camera drivers. Some providers may also require a separate license. Check the provider's documentation for its system requirements and terms; third-party SDKs and dependencies are subject to their own licenses.
+
+## Requirements
+
+- .NET 11 SDK.
+- A 64-bit Windows environment for the included samples and bundled native provider libraries. Individual provider SDKs may have additional operating system, driver, or hardware requirements.
+
+## Quick start
+
+The following example initializes the library, discovers devices, changes parameters and acquires images. It is based on the [Console sample](samples/GcLib.Samples.ConsoleApp), where a library-included camera emulator ([VirtualCam](src/APIs/VirtualCam)) is used to demonstrate the workflow.
+```csharp
+using System;
+using GcLib;
+
+// Initialize the library, which discovers the APIs supported on the current system (always needed before the library can be used). 
+// If control of lifetime of a device class API is needed, device classes can be registered and unregistered explicitly using `GcLibrary.Register` and `GcLibrary.Unregister`.
+GcLibrary.Init();
+
+// Instantiate the system level, from which devices can be opened (only one system level can be used at a time).
+using var system = new GcSystem();
+
+// Enumerate available devices.
+system.UpdateDeviceList();
+var cameraList = system.GetDeviceList();
+
+// Open the first available device.
+GcDevice camera = system.OpenDevice(cameraList[0]);
+
+// Fetch a single image and save it to file (via Emgu.CV.Mat format).
+camera.FetchImage(out GcBuffer image1);
+image1.ToMat().Save("image1.tiff");
+
+// Update some camera parameters.
+camera.Parameters.SetParameterValue("Height", "480");
+camera.Parameters.SetParameterValue("Width", "640");
+camera.Parameters.SetParameterValue("PixelFormat", "RGB8");
+camera.Parameters.SetParameterValue("TestPattern", "FrameCounter");
+
+// Open a datastream to allow continuous acquisition and start streaming.
+GcDataStream dataStream = camera.OpenDataStream();
+dataStream.Start();
+
+// Allow at least one image to be queued up, then retrieve it from the front of the queue.
+dataStream.RetrieveBuffer(out GcBuffer image2);
+image2.ToMat().Save("image2.tiff");
+
+// Close the camera (this also stops all streaming) and the library.
+camera.Close();
+GcLibrary.Close();
+```
+
+## Samples
+
+- [Console app](samples/GcLib.Samples.ConsoleApp) — a minimal example of discovery, parameter access, and image acquisition.
+- [WinForms app](samples/GcLib.Samples.WinFormsDemoApp) — a lightweight graphical demo.
+- [WPF app](samples/GcLib.Samples.WPFDemoApp) — a more complete demo for discovering devices, changing parameters, viewing live streams, and basic recording and playback.
+
+![Screenshot of the GcLib WPF demo application](samples/GcLib.Samples.WPFDemoApp/Resources/Images/WFPDemoApp_screenshot.png)
+
+## Contributing
+
+Contributions are welcome. See the [contribution guide](CONTRIBUTING.md) for project guidance. Before adding or distributing third-party binaries, check that their licenses allow it.
+
+## License
+
+GcLib is licensed under the GNU General Public License, version 3. See [LICENSE.md](LICENSE.md) for the full license text. Third-party SDKs and dependencies may have separate license terms.

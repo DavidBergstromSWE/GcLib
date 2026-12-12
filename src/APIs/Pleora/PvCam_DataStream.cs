@@ -122,7 +122,8 @@ public sealed partial class PvCam
 
         // Stop image acquisition thread.
         _threadIsRunning = false;
-        _imageAcquisitionThread.Join();
+        if (_imageAcquisitionThread != null && ReferenceEquals(Thread.CurrentThread, _imageAcquisitionThread) == false)
+            _imageAcquisitionThread.Join();
 
         try
         {
@@ -174,7 +175,7 @@ public sealed partial class PvCam
                         nBufferError = 0;
 
                         // Raise new buffer event.
-                        OnNewBuffer(new NewBufferEventArgs(ToGcBuffer(pvBuffer), DateTime.Now));
+                        OnNewBuffer(ToNewBufferEventArgs(pvBuffer));
                     }
                     else throw new PvException(pvBuffer.OperationResult);
 
@@ -222,17 +223,14 @@ public sealed partial class PvCam
     }
 
     /// <summary>
-    /// Converts PvBuffer to <see cref="GcBuffer"/> object.
+    /// Converts PvBuffer to stream-transfer event data.
     /// </summary>
     /// <param name="buffer">PvBuffer containing image and chunkdata.</param>
-    /// <returns>Image and chunkdata in a <see cref="GcBuffer"/> object.</returns>
-    private unsafe GcBuffer ToGcBuffer(PvBuffer buffer)
+    /// <returns>Event data containing stream information and acquired buffer.</returns>
+    private unsafe NewBufferEventArgs ToNewBufferEventArgs(PvBuffer buffer)
     {
-        // Allocate new byte array to hold image data.
-        byte[] byteArray = new byte[buffer.Image.RequiredSize];
-
-        // Copy image data to byte array.
-        Marshal.Copy((nint)buffer.Image.DataPointer, byteArray, 0, byteArray.Length);
+        int payloadSize = (int)buffer.Image.RequiredSize;
+        nint sourcePointer = (nint)buffer.Image.DataPointer;
 
         // Extract timestamp for image (in PC ticks).
         ulong timeStamp;
@@ -241,17 +239,21 @@ public sealed partial class PvCam
         else
             timeStamp = _pcTime0 + (ulong)Math.Round((buffer.Timestamp - (double)_acquisitionStartTime) / 100); // modern style (buffer timestamp in ns)
 
-        // Extract bit depth.
-        uint bitCount = PvImage.GetPixelBitCount(buffer.Image.PixelType);
+        byte[] imageData = new byte[payloadSize];
+        Marshal.Copy(sourcePointer, imageData, 0, payloadSize);
 
-        // Return new data container.
-        return new GcBuffer(imageData: byteArray,
-                            width: buffer.Image.Width,
-                            height: buffer.Image.Height,
-                            pixelFormat: (PixelFormat)(int)buffer.Image.PixelType,
-                            pixelDynamicRangeMax: (uint)Math.Pow(2, bitCount) - 1,
-                            frameID: (long)buffer.BlockID,
-                            timeStamp: timeStamp);
+        var gcBuffer = new GcBuffer(imageData,
+                                    buffer.Image.Width,
+                                    buffer.Image.Height,
+                                    (PixelFormat)(int)buffer.Image.PixelType,
+                                    (long)buffer.BlockID,
+                                    timeStamp,
+                                    buffer.Image.PaddingX,
+                                    buffer.Image.PaddingY);
+
+        return new NewBufferEventArgs(string.Empty,
+                                      DateTime.Now,
+                                      gcBuffer);
     }
 
     /// <summary>

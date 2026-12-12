@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
+using System.Threading;
 using GcLib.Utilities.Collections;
 using Microsoft.Extensions.Logging;
 
@@ -18,24 +19,34 @@ public abstract partial class GcDevice : IBufferProducer
         #region Fields
 
         /// <summary>
-        /// Camera device (reference to outer class object).
+        /// Camera device to which the parameters belong.
         /// </summary>
         private readonly GcDevice _device;
 
         /// <summary>
-        /// Dictionary containing parameter name as key and parameter itself as value.
+        /// Cached collection of device parameters, implemented as a dictionary with parameter name as key and the parameter itself as value.
         /// </summary>
+        /// <remarks>This is a cached collection of the device parameters, for quick parameter lookup by name. To get an updated list of parameters with new values from the device, use the Update() method.</remarks>
         private readonly Dictionary<string, GcParameter> _parameterDict;
+
+        /// <summary>
+        /// Synchronization lock for parameter dictionary access.
+        /// </summary>
+        private readonly Lock _parameterDictLock = new();
 
         #endregion
 
         #region Indexers
 
         /// <inheritdoc/>
-        public GcParameter this[int i] => _parameterDict.ElementAt(i).Value;
-
-        /// <inheritdoc/>
-        public GcParameter this[string parameterName] => _parameterDict.TryGetValue(parameterName, out GcParameter value) ? value : throw new KeyNotFoundException($"Device does not implement a parameter with name {parameterName}!");
+        public GcParameter this[string parameterName]
+        {
+            get
+            {
+                lock (_parameterDictLock)
+                    return _parameterDict.TryGetValue(parameterName, out GcParameter value) ? value : throw new KeyNotFoundException($"Device does not implement a parameter with name {parameterName}!");
+            }
+        }
 
         #endregion
 
@@ -49,9 +60,18 @@ public abstract partial class GcDevice : IBufferProducer
         /// <summary>
         /// Gets the number of parameters implemented by the device.
         /// </summary>
-        public int Count => _parameterDict.Count;
+        public int Count
+        {
+            get
+            {
+                lock (_parameterDictLock)
+                    return _parameterDict.Count;
+            }
+        }
 
-        /// <inheritdoc/>
+        /// <summary>
+        /// Gets the name of the parameter collection. This is configured as the unique ID of the device associated with the parameters.
+        /// </summary>
         public string Name { get; }
 
         #endregion
@@ -67,9 +87,14 @@ public abstract partial class GcDevice : IBufferProducer
         /// <param name="failedParameters">The names of parameters that failed to be imported.</param>
         public GcDeviceParameterCollection(GcDevice device, List<GcParameter> parameters, List<string> failedParameters)
         {
+            ArgumentNullException.ThrowIfNull(device);
+            ArgumentNullException.ThrowIfNull(parameters);
+            ArgumentNullException.ThrowIfNull(failedParameters);
+            ArgumentNullException.ThrowIfNull(device.DeviceInfo);
+
             _device = device;
-            _parameterDict = new Dictionary<string, GcParameter>(parameters.ToDictionary(x => x.Name, x => x));
-            FailedParameters = failedParameters;
+            _parameterDict = [with(parameters.ToDictionary(x => x.Name, x => x))];
+            FailedParameters = new List<string>(failedParameters).AsReadOnly();
             Name = _device.DeviceInfo.UniqueID;
 
             // Log debugging info.
@@ -86,19 +111,22 @@ public abstract partial class GcDevice : IBufferProducer
         /// </summary>
         public IReadOnlyList<GcParameter> ToList()
         {
-            return [.. _parameterDict.Values];
+            lock (_parameterDictLock)
+                return [.. _parameterDict.Values];
         }
 
         /// <inheritdoc/>
         public IReadOnlyList<GcParameter> ToList(GcVisibility visibility = GcVisibility.Guru)
         {
-            return [.. _parameterDict.Values.Where(p => p.Visibility <= visibility)];
+            lock (_parameterDictLock)
+                return [.. _parameterDict.Values.Where(p => p.Visibility <= visibility)];
         }
 
         /// <inheritdoc/>
         public IEnumerable<string> GetCategories(GcVisibility visibility)
         {
-            return _parameterDict.Values.Where(p => p.Visibility <= visibility).Select(p => p.Category).Distinct();
+            lock (_parameterDictLock)
+                return [.. _parameterDict.Values.Where(p => p.Visibility <= visibility).Select(p => p.Category).Distinct()];
         }
 
         /// <summary>
@@ -109,16 +137,30 @@ public abstract partial class GcDevice : IBufferProducer
             // Measure elapsed time for making update.
             var startTime = Stopwatch.GetTimestamp();
 
-            var parameterDict = new Dictionary<string, GcParameter>(_parameterDict);
-            foreach (GcParameter parameter in parameterDict.Values)
+            List<GcParameter> parameters;
+            lock (_parameterDictLock)
+                parameters = [.. _parameterDict.Values];
+
+            // Update each parameter in collection with current value and access mode from device.
+            foreach (GcParameter parameter in parameters)
             {
                 try
                 {
-                    _parameterDict[parameter.Name].FromString(GetParameterValue(parameter.Name));
+                    // Retrieve parameter value from device and update parameter in collection.
+                    string parameterValue = GetParameterValue(parameter.Name);
+                    if (parameterValue is not null)
+                    {
+                        lock (_parameterDictLock)
+                            _parameterDict[parameter.Name].FromString(parameterValue);
+                    }
 
+                    // Retrieve parameter access mode from device and update mode in collection (can change on device state).
                     var param = _device.GetParameter(parameter.Name);
                     if (param != null)
-                        _parameterDict[parameter.Name].ImposeAccessMode(param.IsReadable, param.IsWritable);
+                    {
+                        lock (_parameterDictLock)
+                            _parameterDict[parameter.Name].ImposeAccessMode(param.IsReadable, param.IsWritable); // Update access mode in collection
+                    }
                 }
                 catch (Exception ex)
                 {
@@ -130,25 +172,27 @@ public abstract partial class GcDevice : IBufferProducer
 
             // Log debugging info.
             if (GcLibrary.Logger.IsEnabled(LogLevel.Trace))
-                GcLibrary.Logger.LogTrace("Updated all parameters in {ModelName} ({ID}) in {ElapsedMilliseconds:000} milliseconds", _device.DeviceInfo.ModelName, _device.DeviceInfo.UniqueID, Stopwatch.GetElapsedTime(startTime).Milliseconds);
+                GcLibrary.Logger.LogTrace("Updated all parameters in {ModelName} ({ID}) in {ElapsedMilliseconds:000} milliseconds", _device.DeviceInfo.ModelName, _device.DeviceInfo.UniqueID, Stopwatch.GetElapsedTime(startTime).TotalMilliseconds);
         }
 
         /// <inheritdoc/>
         public bool IsImplemented(string parameterName)
         {
-            return _parameterDict.ContainsKey(parameterName);
+            lock (_parameterDictLock)
+                return _parameterDict.ContainsKey(parameterName);
         }
 
         /// <summary>
         /// Retrieves current parameter value from device.
         /// </summary>
         /// <param name="parameterName">Parameter name.</param>
-        /// <returns>Parameter value as string.</returns>
+        /// <returns>Parameter value as string or null if the parameter is not found, not readable, or is a command.</returns>
         public string GetParameterValue(string parameterName)
         {
-            if (IsImplemented(parameterName) && _parameterDict[parameterName].IsReadable && _parameterDict[parameterName].Type != GcParameterType.Command)
-                return _device.GetParameterValue(parameterName);
-            else return null;
+            bool canGet;
+            lock (_parameterDictLock)
+                canGet = _parameterDict.TryGetValue(parameterName, out var parameter) && parameter.IsReadable && parameter.Type != GcParameterType.Command;
+            return canGet ? _device.GetParameterValue(parameterName) : null;
         }
 
         /// <summary>
@@ -158,7 +202,11 @@ public abstract partial class GcDevice : IBufferProducer
         /// <param name="parameterValue">New parameter value.</param>
         public void SetParameterValue(string parameterName, string parameterValue)
         {
-            if (IsImplemented(parameterName) && _parameterDict[parameterName].IsWritable && _parameterDict[parameterName].Type != GcParameterType.Command)
+            bool canSet;
+            lock (_parameterDictLock)
+                canSet = _parameterDict.TryGetValue(parameterName, out var parameter) && parameter.IsWritable && parameter.Type != GcParameterType.Command;
+
+            if (canSet)
             {
                 _device.SetParameterValue(parameterName, parameterValue);
 
@@ -178,7 +226,11 @@ public abstract partial class GcDevice : IBufferProducer
         {
             try
             {
-                if (IsImplemented(parameterName) && _parameterDict[parameterName].Type == GcParameterType.Command)
+                bool canExecute;
+                lock (_parameterDictLock)
+                    canExecute = _parameterDict.TryGetValue(parameterName, out var parameter) && parameter.Type == GcParameterType.Command;
+
+                if (canExecute)
                 {
                     _device.ExecuteParameterCommand(parameterName);
 
@@ -204,23 +256,25 @@ public abstract partial class GcDevice : IBufferProducer
         /// <returns>Parameter (or null if parameter is not found).</returns>
         public GcParameter GetParameter(string parameterName)
         {
-            if (IsImplemented(parameterName))
+            lock (_parameterDictLock)
             {
-                var parameter = _parameterDict[parameterName];
-                return parameter.Type switch
+                if (_parameterDict.TryGetValue(parameterName, out var parameter))
                 {
-                    GcParameterType.Integer => parameter as GcInteger,
-                    GcParameterType.Float => parameter as GcFloat,
-                    GcParameterType.String => parameter as GcString,
-                    GcParameterType.Enumeration => parameter as GcEnumeration,
-                    GcParameterType.Boolean => parameter as GcBoolean,
-                    GcParameterType.Command => parameter as GcCommand,
-                    _ => null,
-                };
-            }
-            else
-            {
-                return null;
+                    return parameter.Type switch
+                    {
+                        GcParameterType.Integer => parameter as GcInteger,
+                        GcParameterType.Float => parameter as GcFloat,
+                        GcParameterType.String => parameter as GcString,
+                        GcParameterType.Enumeration => parameter as GcEnumeration,
+                        GcParameterType.Boolean => parameter as GcBoolean,
+                        GcParameterType.Command => parameter as GcCommand,
+                        _ => null,
+                    };
+                }
+                else
+                {
+                    return null;
+                }
             }
         }
 
@@ -232,6 +286,7 @@ public abstract partial class GcDevice : IBufferProducer
         public IReadOnlyList<KeyValuePair<string, string>> GetPropertyList(GcVisibility visibility = GcVisibility.Guru)
         {
             var propertyList = new List<KeyValuePair<string, string>>();
+            var propertyIndexLookup = new Dictionary<string, int>();
 
             foreach (GcParameter gcParameter in this)
             {
@@ -242,22 +297,22 @@ public abstract partial class GcDevice : IBufferProducer
                 string parameterValue = gcParameter.ToString();
 
                 // Sorting by SelectedParameters.
-                List<string> selectedParameters = gcParameter.SelectedParameters;
+                IReadOnlyList<string> selectedParameters = gcParameter.SelectedParameters;
                 int destinationIndex = propertyList.Count; // default position is at the end of the list
                 if (selectedParameters != null)
                 {
                     foreach (string parameter in selectedParameters)
                     {
-                        if (propertyList.Where(keyValuePair => keyValuePair.Key == parameter).ToList().Count > 0)
-                        {
-                            int pos = propertyList.FindIndex(p => p.Key == parameter); // position of parameter being selected
-                            if (pos < destinationIndex)
-                                destinationIndex = pos;
-                        }
+                        if (propertyIndexLookup.TryGetValue(parameter, out int pos) && pos < destinationIndex)
+                            destinationIndex = pos;
                     }
                 }
 
                 propertyList.Insert(destinationIndex, new KeyValuePair<string, string>(parameterName, parameterValue)); // insert before all selected parameters (if any)
+
+                // Rebuild lookup indexes from insertion point onward.
+                for (int i = destinationIndex; i < propertyList.Count; i++)
+                    propertyIndexLookup[propertyList[i].Key] = i;
             }
 
             return propertyList;
@@ -266,7 +321,8 @@ public abstract partial class GcDevice : IBufferProducer
         /// <inheritdoc/>
         public IEnumerator<GcParameter> GetEnumerator()
         {
-            return _parameterDict.Values.GetEnumerator();
+            lock (_parameterDictLock)
+                return _parameterDict.Values.ToList().GetEnumerator();
         }
 
         /// <inheritdoc/>

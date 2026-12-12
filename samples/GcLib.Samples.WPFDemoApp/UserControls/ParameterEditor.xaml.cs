@@ -303,8 +303,8 @@ public partial class ParameterEditor : UserControl, INotifyPropertyChanged, IDis
         if (DesignerProperties.GetIsInDesignMode(this))
         {
             VirtualCam cam = new();
-            Parameters = new(cam.Parameters);
-            Categories = new(cam.Parameters.GetCategories(GcVisibility.Beginner)) { "All" };
+            Parameters = [with(cam.Parameters)];
+            Categories = [with(cam.Parameters.GetCategories(GcVisibility.Beginner)), "All"];
 
             SelectedCategory = "All";
         }
@@ -332,7 +332,7 @@ public partial class ParameterEditor : UserControl, INotifyPropertyChanged, IDis
             return;
 
         // Update parameter collection.
-        editor.Parameters = new ObservableCollection<GcParameter>(editor._parameterCollection);
+        editor.Parameters = [with(editor._parameterCollection)];
 
         // Update category list.
         editor.UpdateCategories();
@@ -363,7 +363,7 @@ public partial class ParameterEditor : UserControl, INotifyPropertyChanged, IDis
         // Setup category filter.
         var categoryList = _parameterCollection.GetCategories(ParameterVisibility).ToList();
         categoryList.Insert(0, "All");
-        Categories = new ObservableCollection<string>(categoryList);
+        Categories = [with(categoryList)];
 
         // Select "All" as initial filter setting.
         SelectedCategory = Categories[0];
@@ -397,15 +397,22 @@ public partial class ParameterEditor : UserControl, INotifyPropertyChanged, IDis
 
     public void Dispose()
     {
-        // Let last parameter update complete.
-        _updateParameterTask?.Wait();
+        // Let last parameter update complete (canceled or faulted updates are expected here).
+        try
+        {
+            _updateParameterTask?.Wait();
+        }
+        catch (AggregateException)
+        {
+        }
 
         // Cancel all other ongoing tasks.
         _cts.Cancel();
+        _cts.Dispose();
 
-        // Dispose resources (needed?).
-        _cts?.Dispose();
-        _updateParameterTask?.Dispose();
+        // The control may be loaded and used again after being unloaded, so reset state instead of leaving disposed objects behind.
+        _updateParameterTask = null;
+        _cts = new CancellationTokenSource();
 
         GC.SuppressFinalize(this);
     }

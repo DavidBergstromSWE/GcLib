@@ -13,6 +13,21 @@ public interface IBufferProducer
     public bool IsAcquiring { get; }
 
     /// <summary>
+    /// Size of the expected buffer data in bytes.
+    /// </summary>
+    uint PayloadSize { get; }
+
+    /// <summary>
+    /// Size (number of buffers) of producer input buffer pool.
+    /// </summary>
+    uint BufferCapacity { get; }
+
+    /// <summary>
+    /// Maximum number of datastreams that can acquire concurrently. A value of one means concurrent acquisition is not supported.
+    /// </summary>
+    uint MaxConcurrentStreams { get; }
+
+    /// <summary>
     /// Start acquiring buffers.
     /// </summary>
     void StartAcquisition();
@@ -21,6 +36,15 @@ public interface IBufferProducer
     /// Stop acquiring buffers.
     /// </summary>
     void StopAcquisition();
+
+    /// <summary>
+    /// Registers a sink for stream-bound buffer delivery and returns a subscription handle.
+    /// </summary>
+    /// <param name="dataStreamID">Unique datastream ID.</param>
+    /// <param name="onNewBuffer">Callback for new buffer payloads belonging to the stream.</param>
+    /// <param name="onFailedBuffer">Callback for failed buffer notifications.</param>
+    /// <returns>Disposable registration handle.</returns>
+    IDisposable RegisterBufferSink(string dataStreamID, Action<object, NewBufferEventArgs> onNewBuffer, Action<object, EventArgs> onFailedBuffer);
 
     /// <summary>
     /// Event raised when acquisition is started.

@@ -4,6 +4,15 @@ root = true
 # C# files
 [*.cs]
 
+# Namespace names are part of GcLib's established public and test API; folder
+# layout is not intended to dictate namespace naming.
+dotnet_diagnostic.IDE0130.severity = none
+
+# MSTest platform compatibility messages are not applicable to this repository's
+# Windows-targeted unit-test project.
+[tests/GcLib.UnitTests/**/*.cs]
+dotnet_diagnostic.MSTEST0084.severity = none
+
 #### Core EditorConfig Options ####
 
 # Indentation and spacing

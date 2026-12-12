@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Threading;
 using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 using GcLib;
@@ -42,6 +43,16 @@ internal partial class AcquisitionModel : ObservableObject
     /// Writer of image buffer data.
     /// </summary>
     private GcBufferWriter _bufferWriter;
+
+    /// <summary>
+    /// Indicates whether acquisition should run synchronously (using thread) or asynchronously (event-driven using async/await).
+    /// </summary>
+    private readonly bool _useSynchronousAcquisition = true;
+
+    /// <summary>
+    /// Flag indicating whether grabbing queue latency warning has been logged for the current acquisition.
+    /// </summary>
+    private int _hasLoggedGrabbingQueueLatencyWarning;
 
     #endregion
 
@@ -157,7 +168,7 @@ internal partial class AcquisitionModel : ObservableObject
         RecordingFolderPath = _settingsService.Current.RecordingFolderPath ?? Path.GetFullPath(@"C:\testdata\");
 #else
         BinaryFilePath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), @"ImageViewer\Recordings\recording.bin");
-        VideoFolderPath = _settingsService.Current.VideoFolderPath ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), @"ImageViewer\Recordings\");
+        RecordingFolderPath = _settingsService.Current.RecordingFolderPath ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), @"ImageViewer\Recordings\");
 #endif
 
         // Initialize recording settings.
@@ -169,7 +180,7 @@ internal partial class AcquisitionModel : ObservableObject
         SelectedCodec = VideoWriter.CODEC.X264;
 
         // Initialize grabbing thread with device ID.
-        if (deviceModel != null)
+        if (_useSynchronousAcquisition)
             _imageGrabbingThread = new GcProcessingThread();
     }
 
@@ -191,10 +202,25 @@ internal partial class AcquisitionModel : ObservableObject
             throw new InvalidOperationException($"Acquisition is already actively running!");
 
         // Open datastream.
-        _dataStream = DeviceModel.Device.OpenDataStream();
+        _dataStream = DeviceModel.Device.OpenDataStream(deliveryMode: _useSynchronousAcquisition ? AcquisitionDeliveryMode.Synchronous : AcquisitionDeliveryMode.Asynchronous);
 
         // Hook handler to events announcing dropped frames.
-        _dataStream.FrameDropped += OnFrameDropped;
+        _dataStream.BufferDropped += OnFrameDropped;
+
+        // Alternative: Use synchronous grabbing thread or asynchronous event handling
+        if (_useSynchronousAcquisition)
+        {
+            Interlocked.Exchange(ref _hasLoggedGrabbingQueueLatencyWarning, 0); // Reset warning flag for new acquisition.
+            _imageGrabbingThread.BufferProcess += _imageModel.OnBufferProcess; // Hook handler to events announcing new buffers for processing.
+            _imageGrabbingThread.BufferOverFlow += OnImageGrabbingQueueOverflow; // Warn if grabbing queue is backing up.
+            _imageGrabbingThread.Start(_dataStream); // Start grabbing images using thread.
+        }
+        else
+        {
+            // Enable and hook asynchronous image buffer processing.
+            _imageModel.StartBufferProcessing();
+            _dataStream.BufferTransferred += _imageModel.OnBufferTransferred;
+        }
 
         // Hook handlers to events announcing acquisition events in device.
         DeviceModel.Device.AcquisitionStarted += OnAcquisitionStarted;
@@ -207,12 +233,6 @@ internal partial class AcquisitionModel : ObservableObject
         {
             // Start acquisition.
             await Task.Run(() => _dataStream.Start());
-
-            // Hook handler to events announcing new buffers for processing.
-            _imageGrabbingThread.BufferProcess += _imageModel.OnBufferProcess;
-
-            // Start grabbing images using thread.
-            _imageGrabbingThread.Start(_dataStream);
 
             // Log information.
             Log.Debug("Acquisition started");
@@ -273,7 +293,20 @@ internal partial class AcquisitionModel : ObservableObject
         DeviceModel.Device.AcquisitionStarted -= OnAcquisitionStarted;
         DeviceModel.Device.AcquisitionStopped -= OnAcquisitionStopped;
         DeviceModel.Device.AcquisitionAborted -= OnAcquisitionAborted;
-        _dataStream.FrameDropped -= OnFrameDropped;
+        _dataStream.BufferDropped -= OnFrameDropped;
+
+        if (_useSynchronousAcquisition)
+        {
+            _imageGrabbingThread.Stop(); // Stop grabbing images from datastream.
+            _imageGrabbingThread.BufferProcess -= _imageModel.OnBufferProcess; // Unhook grabbing eventhandler.
+            _imageGrabbingThread.BufferOverFlow -= OnImageGrabbingQueueOverflow;
+        }
+        else
+        {
+            // Stop accepting transferred buffers and discard pending work.
+            _dataStream.BufferTransferred -= _imageModel.OnBufferTransferred;
+            _imageModel.StopBufferProcessing();
+        }
 
         // Stop recording (if writing).
         if (_bufferWriter != null && _bufferWriter.IsWriting)
@@ -282,11 +315,7 @@ internal partial class AcquisitionModel : ObservableObject
         if (_videoWriter != null && _videoWriter.IsWriting)
             await StopVideoWriting();
 
-        // Stop grabbing images from datastream.
-        _imageGrabbingThread.Stop();
 
-        // Unhook grabbing eventhandler.
-        _imageGrabbingThread.BufferProcess -= _imageModel.OnBufferProcess;
 
         // Stop streaming image data from device.
         _dataStream.Stop();
@@ -445,14 +474,23 @@ internal partial class AcquisitionModel : ObservableObject
     }
 
     /// <summary>
+    /// Eventhandler to <see cref="GcProcessingThread.BufferOverFlow"/> events.
+    /// </summary>
+    private void OnImageGrabbingQueueOverflow(object sender, EventArgs eventArgs)
+    {
+        if (Interlocked.Exchange(ref _hasLoggedGrabbingQueueLatencyWarning, 1) == 0)
+            Log.Warning("Image grabbing queue is full. Processing cannot keep up and displayed images will be delayed.");
+    }
+
+    /// <summary>
     /// Event announcing that a frame has been dropped (lost) during acquisition.
     /// </summary>
-    public event EventHandler<FrameDroppedEventArgs> FrameDropped;
+    public event EventHandler<BufferDroppedEventArgs> FrameDropped;
 
     /// <summary>
     /// Event-invoking method, announcing that a frame has been dropped (lost) during acquisition.
     /// </summary>
-    private void OnFrameDropped(object sender, FrameDroppedEventArgs frameDroppedEventArgs)
+    private void OnFrameDropped(object sender, BufferDroppedEventArgs frameDroppedEventArgs)
     {
         FrameDropped?.Invoke(this, frameDroppedEventArgs);
     }

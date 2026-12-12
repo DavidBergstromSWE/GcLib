@@ -1,13 +1,11 @@
 ﻿using System;
 using System.Threading;
-using GcLib.Utilities.Imaging;
 using Microsoft.Extensions.Logging;
 using SpinnakerNET;
-using SpinnakerNET.GenApi;
 
 namespace GcLib;
 
-public sealed partial class SpinCam : GcDevice, IDeviceEnumerator
+public sealed partial class SpinCam
 {
     #region Fields
 
@@ -26,17 +24,7 @@ public sealed partial class SpinCam : GcDevice, IDeviceEnumerator
     #region Properties
 
     /// <inheritdoc/>
-    public override uint PayloadSize
-    {
-        get
-        {
-            var val = _nodeMap.GetNode<Integer>("PayloadSize");
-            return (uint)val.Value;
-        }
-    }
-
-    /// <inheritdoc/>
-    public override uint BufferCapacity { get; set; } = 1;
+    public override uint PayloadSize => (uint)_camera.PayloadSize.Value; // alternative: (uint)_nodeMap.GetNode<Integer>("PayloadSize").Value;
 
     #endregion
 
@@ -69,7 +57,8 @@ public sealed partial class SpinCam : GcDevice, IDeviceEnumerator
 
         // Stop image acquisition thread.
         _threadIsRunning = false;
-        _imageAcquisitionThread.Join();
+        if (_imageAcquisitionThread != null && ReferenceEquals(Thread.CurrentThread, _imageAcquisitionThread) == false)
+            _imageAcquisitionThread.Join();
 
         // Stop acquisition on the device.
         _camera.EndAcquisition();
@@ -103,7 +92,7 @@ public sealed partial class SpinCam : GcDevice, IDeviceEnumerator
                     throw new SpinnakerException($"Failed to grab image", Error.SPINNAKER_ERR_INVALID_BUFFER);
 
                 // Raise new buffer event.
-                OnNewBuffer(new NewBufferEventArgs(ToGcBuffer(buffer), DateTime.Now));
+                OnNewBuffer(ToNewBufferEventArgs(buffer));
 
                 // Release buffer to acquire next one.
                 buffer.Release();
@@ -125,16 +114,30 @@ public sealed partial class SpinCam : GcDevice, IDeviceEnumerator
     }
 
     /// <summary>
-    /// Converts image buffer to <see cref="GcBuffer"/>.
+    /// Converts image buffer to stream-transfer event data.
     /// </summary>
     /// <param name="image">Image buffer.</param>
-    /// <returns>Converted <see cref="GcBuffer"/>.</returns>
-    private static GcBuffer ToGcBuffer(IManagedImage image)
+    /// <returns>Event data containing stream information and acquired buffer.</returns>
+    private static NewBufferEventArgs ToNewBufferEventArgs(IManagedImage image)
     {
         // Parse pixel format.
         PixelFormat pixelFormat = Enum.Parse<PixelFormat>(image.PixelFormat.ToString());
+        byte[] sourceData = image.ManagedData;
+        byte[] ownedData = new byte[sourceData.Length];
+        Buffer.BlockCopy(sourceData, 0, ownedData, 0, sourceData.Length);
 
-        return new GcBuffer(image.ManagedData, image.Width, image.Height, pixelFormat, GenICamHelper.GetPixelDynamicRangeMax(pixelFormat), (long)image.FrameID, (ulong)DateTime.Now.Ticks);
+        var buffer = new GcBuffer(ownedData,
+                                  image.Width,
+                                  image.Height,
+                                  pixelFormat,
+                                  (long)image.FrameID,
+                                  (ulong)DateTime.Now.Ticks,
+                                  image.XPadding,
+                                  image.YPadding);
+
+        return new NewBufferEventArgs(string.Empty,
+                                      DateTime.Now,
+                                      buffer);
     }
 
     #endregion

@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Timers;
+using GcLib.Utilities.FileIO;
 using IDSImaging.Peak.API;
 using IDSImaging.Peak.API.Core;
 
@@ -9,9 +10,14 @@ namespace GcLib;
 /// <summary>
 /// Vendor-specific device class providing an interface to the IDS Peak API from IDS Imaging Development Systems.
 /// </summary>
-public sealed partial class IdsCam : GcDevice, IDeviceEnumerator, IDeviceClassDescriptor
+public sealed partial class IdsCam : GcDevice<IdsCam>, IDeviceFactory<IdsCam>
 {
     #region Private fields
+
+    /// <summary>
+    /// Represents the shared device manager instance.
+    /// </summary>
+    private static DeviceManager _deviceManager;
 
     /// <summary>
     /// Device-level class in IDS Peak API. Connects, configures and controls devices.
@@ -26,18 +32,6 @@ public sealed partial class IdsCam : GcDevice, IDeviceEnumerator, IDeviceClassDe
     #endregion
 
     #region Constructors
-
-    /// <summary>
-    /// Static constructor. Initializes IDS Peak API library and registers device class info for this device type.
-    /// </summary>
-    static IdsCam()
-    {
-        // Initialize IDS Peak API library.
-        Library.Initialize();
-
-        // Register device class info for this device type.
-        DeviceClassInfo = new GcDeviceClassInfo("IDS Peak", Library.Version().ToString(), typeof(IdsCam));
-    }
 
     /// <summary>
     /// Constructor. Connects to device with specified unique ID and retrieves camera parameters. If no unique ID is provided, it will attempt to connect to the first available device.
@@ -106,10 +100,10 @@ public sealed partial class IdsCam : GcDevice, IDeviceEnumerator, IDeviceClassDe
 
     #endregion
 
-    #region Public methods
+    #region Protected methods
 
     /// <inheritdoc/>
-    public override void Close()
+    protected override void OnDeviceClosed()
     {
         // Stop connection checking timer and dispose of it.
         _checkConnectionTimer.Stop();
@@ -121,46 +115,62 @@ public sealed partial class IdsCam : GcDevice, IDeviceEnumerator, IDeviceClassDe
 
         // Close device.
         _device.Dispose();
-
-        base.Close();
     }
 
     #endregion
 
-    #region IDeviceClassDescriptor
+    #region IDeviceFactory
 
     /// <inheritdoc/>
-    public static GcDeviceClassInfo DeviceClassInfo { get; }
+    public static void Initialize()
+    {
+        // Initialize IDS Peak API library.
+        Library.Initialize();
 
-    #endregion
+        // Initialize device manager for enumerating devices.
+        _deviceManager = DeviceManager.Instance();
 
-    #region IDeviceEnumerator
+        // Update device class info with current version of IDS Peak API.
+        DeviceClassInfo = new GcDeviceClassInfo("IDS Peak", Library.Version().ToString(), typeof(IdsCam));
+    }
 
-    /// <summary>
-    /// Enumerates and returns a list of available devices of type <see cref="IdsCam"/>.
-    /// </summary>
-    /// <returns>List of available devices.</returns>
+    /// <inheritdoc/>
+    public static GcDeviceClassInfo DeviceClassInfo { get; private set; } = new("IDS Peak", FileHelper.GetAssemblyFileVersion("IDSImaging.Peak.API.IPLExtension.dll"), typeof(IdsCam));
+
+    /// <inheritdoc/>
     public static List<GcDeviceInfo> EnumerateDevices()
     {
-        var deviceManager = DeviceManager.Instance();
-        deviceManager.Update();
+        // Update device manager to get current list of devices.
+        _deviceManager.Update();
 
         var devices = new List<GcDeviceInfo>();
-        for (int i = 0; i < deviceManager.Devices().Count; i++)
-            devices.Add(GetDeviceInfo(deviceManager.Devices()[i]));
+        for (int i = 0; i < _deviceManager.Devices().Count; i++)
+            devices.Add(GetDeviceInfo(_deviceManager.Devices()[i]));
 
         return devices;
     }
 
     /// <inheritdoc/>
-    public static void Dispose()
+    public static IdsCam CreateDevice(GcDeviceInfo deviceInfo)
     {
-        // Close IDS Peak API library.
+        return new IdsCam(deviceInfo.UniqueID);
+    }
+
+    /// <inheritdoc/>
+    public static void Release()
+    {
+        // Dispose of the device manager.
+        _deviceManager.Dispose();
+
+        // Dispose of the IDS Peak API library.
         try
         {
             Library.Close();
         }
-        catch { }
+        catch (Exception)
+        {
+
+        }
     }
 
     #endregion
@@ -209,5 +219,5 @@ public sealed partial class IdsCam : GcDevice, IDeviceEnumerator, IDeviceClassDe
         OnConnectionLost();
     }
 
-    #endregion 
+    #endregion
 }

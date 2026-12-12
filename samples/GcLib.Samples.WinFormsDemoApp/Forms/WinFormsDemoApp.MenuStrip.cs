@@ -36,15 +36,15 @@ public partial class WinFormsDemoApp : Form
                 try
                 {
                     configurationManager.Load(filePath);
-                    configurationManager.Restore(_camera);
+                    var failedParameters = configurationManager.Restore(_camera);
+                    if (failedParameters.Count > 0)
+                    {
+                        _ = MessageBox.Show(this, "The following parameters could not be restored: " + string.Join(", ", failedParameters), "Configuration", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    }
                 }
                 catch (Exception ex)
                 {
                     _ = MessageBox.Show(this, "Error reading configuration file: " + ex.Message, "FileIO Error!", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                }
-                finally
-                {
-                    configurationManager.Dispose();
                 }
 
                 // Update UI state.
@@ -95,10 +95,6 @@ public partial class WinFormsDemoApp : Form
                 catch (Exception ex)
                 {
                     _ = MessageBox.Show(this, "Error writing configuration file: " + ex.Message, "FileIO Error!", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                }
-                finally
-                {
-                    configurationManager.Dispose(); // is this enough?
                 }
 
                 // Update UI state.

@@ -2,19 +2,21 @@
 using System.ComponentModel;
 using System.Drawing;
 using System.Linq;
+using System.Windows.Forms;
 using Cyotek.Collections.Generic;
 using Emgu.CV;
 using Emgu.CV.CvEnum;
 using Emgu.CV.Structure;
-using Emgu.CV.UI;
 using GcLib;
+using GcLib.Utilities;
+using GcLib.Utilities.Imaging;
 
 namespace WinFormsDemoApp.Controls;
 
 /// <summary>
-/// Display control to view image content, based on <see cref="ImageBox"/> control.
-/// </summary>     
-public partial class GcDisplayControl : ImageBox
+/// Display control to view image content.
+/// </summary>
+public partial class GcDisplayControl : PictureBox
 {
     /// <summary>
     /// Instantiates a display control to be used for viewing image content in UI.
@@ -22,6 +24,8 @@ public partial class GcDisplayControl : ImageBox
     public GcDisplayControl() : base()
     {
         _timeStamps = new CircularBuffer<ulong>(30, true); // will use last 30 frames for calculating FPS.
+        BackColor = Color.Black;
+        SizeMode = PictureBoxSizeMode.Zoom;
     }
 
     #region Fields
@@ -109,13 +113,9 @@ public partial class GcDisplayControl : ImageBox
         // Resize for ImageBox.
         CvInvoke.ResizeForFrame(mat, mat, Size, Inter.Nearest);
 
-        // Convert to 8-bit.
-        if (buffer.NumChannels == 1 && buffer.BitDepth > 8)
-            CvInvoke.Normalize(mat, mat, 0, 255, NormType.MinMax, DepthType.Cv8U);
-
-        // Convert 4-channel image to 3-channel RGB.
-        if (buffer.NumChannels == 4)
-            CvInvoke.CvtColor(mat, mat, ColorConversion.Rgba2Rgb);
+        // Normalize (to 8 bits).
+        if (EmguHelper.GetBitDepth(mat.Depth) > 8)
+            CvInvoke.Normalize(src: mat, dst: mat, alpha: 0, beta: 255, normType: NormType.MinMax, dType: DepthType.Cv8U);
 
         // Add timestamp to circular buffer.
         _timeStamps.Put(buffer.TimeStamp);
@@ -124,7 +124,7 @@ public partial class GcDisplayControl : ImageBox
         mat = OverlayChunkData(mat, buffer.FrameID, buffer.TimeStamp);
 
         // Display image.
-        Image = mat;
+        SetMatImage(mat);
     }
 
     /// <summary>
@@ -142,7 +142,7 @@ public partial class GcDisplayControl : ImageBox
         mat = OverlayChunkData(mat, frameID, timeStamp);
 
         // Display final mat image.
-        Image = mat;
+        SetMatImage(mat);
     }
 
     /// <summary>
@@ -152,7 +152,7 @@ public partial class GcDisplayControl : ImageBox
     public void DisplayImage(Mat mat)
     {
         // Display final mat image.
-        Image = mat;
+        SetMatImage(mat);
     }
 
     /// <summary>
@@ -160,13 +160,29 @@ public partial class GcDisplayControl : ImageBox
     /// </summary>
     public void Clear()
     {
+        var previousImage = Image;
         Image = null;
+        previousImage?.Dispose();
         BackColor = Color.Black;
     }
 
     #endregion
 
     #region Private methods
+
+    private void SetMatImage(Mat mat)
+    {
+        if (mat == null)
+        {
+            Clear();
+            return;
+        }
+
+        Bitmap bitmap = mat.ToBitmap();
+        var previousImage = Image;
+        Image = bitmap;
+        previousImage?.Dispose();
+    }
 
     /// <summary>
     /// Add text overlay to image.
@@ -262,7 +278,11 @@ public partial class GcDisplayControl : ImageBox
     private static double CalcFPS(ulong[] timeStamps)
     {
         ulong[] array = [.. timeStamps.Where(x => x > 0)];
-        return (double)TimeSpan.TicksPerSecond / (array.Max() - array.Min()) * (array.Length - 1);
+        if (array.Length < 2)
+            return 0.0;
+
+        double elapsedTicks = (double)array.Max() - array.Min();
+        return FrameRateCalculator.Calculate(elapsedTicks, array.Length - 1, TimeSpan.TicksPerSecond);
     }
 
     #endregion

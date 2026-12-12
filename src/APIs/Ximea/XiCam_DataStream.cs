@@ -50,7 +50,7 @@ public sealed partial class XiCam
     /// <summary>
     /// Image acquisition thread stopping condition.
     /// </summary>
-    private bool _threadIsRunning;
+    private volatile bool _threadIsRunning;
 
     /// <summary>
     /// Timeout (in milliseconds) used for GetImage in acquisition thread.
@@ -82,6 +82,7 @@ public sealed partial class XiCam
 
         set
         {
+            // Set buffer capacity on the device if value is less than or equal to maximum allowed.
             if (value <= _xiCam.GetParamInt(PRM.BUFFERS_QUEUE_SIZE + PRMM.MAX))
             {
                 _bufferCapacity = value;
@@ -105,7 +106,7 @@ public sealed partial class XiCam
 
     #endregion
 
-    #region Methods
+    #region Public methods
 
     /// <summary>
     /// Starts acquisition on the device.
@@ -116,11 +117,17 @@ public sealed partial class XiCam
     {
         if (IsAcquiring)
             throw new InvalidOperationException($"Unable to start acquisition as Device {DeviceInfo.ModelName} is already acquiring!");
+        if (_imageAcquisitionThread?.IsAlive == true)
+            throw new InvalidOperationException("The previous acquisition thread has not stopped yet.");
 
         // Check if pixel format selected is currently supported.
-        PixelFormat pixelFormat = GetPixelFormat(_xiCam.GetParamInt(PRM.IMAGE_DATA_FORMAT));
+        int imageFormat = _xiCam.GetParamInt(PRM.IMAGE_DATA_FORMAT);
+        int colorFilter = imageFormat == IMG_FORMAT.RAW8 || imageFormat == IMG_FORMAT.RAW16
+            ? _xiCam.GetParamInt(PRM.COLOR_FILTER_ARRAY)
+            : IMG_COLOR_FILTER_ARRAY.NONE;
+        PixelFormat pixelFormat = GetPixelFormat(imageFormat, colorFilter);
         if (pixelFormat == PixelFormat.InvalidPixelFormat)
-            throw new FormatException($"Pixel format {FindConstantName(typeof(IMG_FORMAT), _xiCam.GetParamInt(PRM.IMAGE_DATA_FORMAT))} is not recognized or supported!");
+            throw new FormatException($"Pixel format {FindConstantName(typeof(IMG_FORMAT), imageFormat)} with color filter {colorFilter} is not recognized or supported!");
 
         // Check exposure time and frame rate and set appropriate timeout.
         _timeout = Convert.ToInt32(((float)_xiCam.GetParamInt(PRM.EXPOSURE) / 1000) + (1 / _xiCam.GetParamFloat(PRM.FRAMERATE) * 1000));
@@ -132,18 +139,34 @@ public sealed partial class XiCam
         // Timestamp in camera at acquisition start (in nanoseconds).
         _acquisitionStartTime = _xiCam.GetParamUlong(PRM.TIMESTAMP);
 
-        // Start image acquisition thread depending on buffer policy.
+        _xiCam.SetParam(PRM.RECENT_FRAME, 0); // Retrieve next available frame (0), instead of the most recent one (1).
+
         _imageAcquisitionThread = BufferPolicy == BUFFERPOLICY.SAFE
             ? new Thread(ImageAcquisitionThreadSAFE)
             : new Thread(ImageAcquisitionThreadUNSAFE);
         _imageAcquisitionThread.Name = BufferPolicy == BUFFERPOLICY.SAFE ? "ImageAcquisitionThreadSAFE" : "ImageAcquisitionThreadUNSAFE";
-        _threadIsRunning = true;
-        _imageAcquisitionThread.Start();
 
-        // Start acquisition on the device.
         _xiCam.StartAcquisition();
-
+        _threadIsRunning = true;
         IsAcquiring = true;
+        try
+        {
+            _imageAcquisitionThread.Start();
+        }
+        catch (Exception startException)
+        {
+            _threadIsRunning = false;
+            IsAcquiring = false;
+            try
+            {
+                _xiCam.StopAcquisition();
+            }
+            catch (Exception stopException)
+            {
+                throw new AggregateException("Starting the acquisition thread and stopping the camera both failed.", startException, stopException);
+            }
+            throw;
+        }
 
         OnAcquisitionStarted();
     }
@@ -175,17 +198,20 @@ public sealed partial class XiCam
         }
     }
 
+    #endregion
+
+    #region Private methods
+
     /// <summary>
-    /// Image acquisition thread, based on using SAFE buffer policy version of GetImage from xiApi.NET.
+    /// Image acquisition thread, based on using SAFE buffer policy version of GetImage from xiApi.NET. The user will get a copy of the image data in a user allocated buffer.
     /// </summary>
     private void ImageAcquisitionThreadSAFE()
     {
         if (GcLibrary.Logger.IsEnabled(LogLevel.Trace))
             GcLibrary.Logger.LogTrace("Image acquisition thread (ID: {ThreadName}) in Device {ModelName} (ID: {ID}) started", _imageAcquisitionThread.Name, DeviceInfo.ModelName, DeviceInfo.UniqueID);
 
-        // Using pre-allocated memory buffer and data copy.
-        _xiCam.GetParam(PRM.IMAGE_PAYLOAD_SIZE, out int val);
-        byte[] buffer = new byte[val];
+        // Get payload size.
+        _xiCam.GetParam(PRM.IMAGE_PAYLOAD_SIZE, out int payloadSize);
 
         uint nBufferErrors = 0; // Number of consecutive buffer errors.
         uint bufferErrorLimit = 10; // Number of consecutive buffer errors limit.
@@ -194,12 +220,17 @@ public sealed partial class XiCam
         {
             try
             {
-                _xiCam.GetImage(buffer, _timeout);
-                OnNewBuffer(new NewBufferEventArgs(ToGcBuffer(buffer, _xiCam.GetLastImageParams()), DateTime.Now));
+                var imageData = new byte[payloadSize];
+                _xiCam.GetImage(img_arr: imageData, timeout: _timeout); // GetImage copies data to user allocated buffer.
+                if (!_threadIsRunning)
+                    break;
+                OnNewBuffer(ToNewBufferEventArgs(imageData, _xiCam.GetLastImageParams()));
                 nBufferErrors = 0;
             }
             catch (xiExc ex)
             {
+                if (!_threadIsRunning)
+                    break;
                 if (GcLibrary.Logger.IsEnabled(LogLevel.Warning))
                     GcLibrary.Logger.LogWarning(ex, "Unsuccessful buffer transfer in Device: {modelName} (ID: {uniqueID})", DeviceInfo.ModelName, DeviceInfo.UniqueID);
 
@@ -210,9 +241,16 @@ public sealed partial class XiCam
                 // Abort thread if consecutive errors exceed limit.
                 if (nBufferErrors > bufferErrorLimit)
                 {
+                    StopAcquisition();
                     OnAcquisitionAborted(new AcquisitionAbortedEventArgs($"Acquisition timed out in Device: {DeviceInfo.ModelName} (ID: {DeviceInfo.UniqueID})!", ex));
                     break;
                 }
+            }
+            catch (FormatException ex)
+            {
+                StopAcquisition();
+                OnAcquisitionAborted(new AcquisitionAbortedEventArgs($"Unsupported image format in Device: {DeviceInfo.ModelName} (ID: {DeviceInfo.UniqueID})!", ex));
+                break;
             }
         }
 
@@ -221,7 +259,7 @@ public sealed partial class XiCam
     }
 
     /// <summary>
-    /// Image acquisition thread, based on using UNSAFE buffer policy version of GetImage from xiApi.NET.
+    /// Image acquisition thread, based on using UNSAFE buffer policy version of GetImage from xiApi.NET. The user will get a pointer to an internal buffer, which can be overwritten by the device.
     /// </summary>
     private void ImageAcquisitionThreadUNSAFE()
     {
@@ -235,11 +273,16 @@ public sealed partial class XiCam
         {
             try
             {
-                _xiCam.GetImage(img_arr: out byte[] buffer, timeout: _timeout);
-                OnNewBuffer(new NewBufferEventArgs(ToGcBuffer(buffer, _xiCam.GetLastImageParams()), DateTime.Now));
+                _xiCam.GetImage(img_arr: out byte[] sourceBuffer, timeout: _timeout); // GetImage returns a pointer to an internal buffer.
+                if (!_threadIsRunning)
+                    break;
+                OnNewBuffer(ToNewBufferEventArgs(sourceBuffer, _xiCam.GetLastImageParams()));
+                nBufferErrors = 0;
             }
             catch (xiExc ex)
             {
+                if (!_threadIsRunning)
+                    break;
                 if (GcLibrary.Logger.IsEnabled(LogLevel.Warning))
                     GcLibrary.Logger.LogWarning(ex, "Unsuccessful buffer transfer in Device: {modelName} (ID: {uniqueID})", DeviceInfo.ModelName, DeviceInfo.UniqueID);
 
@@ -250,9 +293,16 @@ public sealed partial class XiCam
                 // Abort thread if consecutive errors exceed limit.
                 if (nBufferErrors > bufferErrorLimit)
                 {
+                    StopAcquisition();
                     OnAcquisitionAborted(new AcquisitionAbortedEventArgs($"Acquisition timed out in Device: {DeviceInfo.ModelName} (ID: {DeviceInfo.UniqueID})!", ex));
                     break;
                 }
+            }
+            catch (FormatException ex)
+            {
+                StopAcquisition();
+                OnAcquisitionAborted(new AcquisitionAbortedEventArgs($"Unsupported image format in Device: {DeviceInfo.ModelName} (ID: {DeviceInfo.UniqueID})!", ex));
+                break;
             }
         }
 
@@ -261,35 +311,50 @@ public sealed partial class XiCam
     }
 
     /// <summary>
-    /// Converts image buffer to GcBuffer.
+    /// Converts image buffer and metadata to stream-transfer event data.
     /// </summary>
     /// <param name="buffer">Image buffer.</param>
     /// <param name="imgParams">Chunk data information about image.</param>
-    /// <returns>Image and chunkdata in GcBuffer object.</returns>
-    private GcBuffer ToGcBuffer(byte[] buffer, ImgParams imgParams)
+    /// <returns>Event data containing stream information and acquired buffer.</returns>
+    private NewBufferEventArgs ToNewBufferEventArgs(byte[] buffer, ImgParams imgParams)
     {
         int width = imgParams.GetWidth();
         int height = imgParams.GetHeight();
-        PixelFormat pixelFormat = GetPixelFormat(imgParams.GetDataFormat());
+        PixelFormat pixelFormat = GetPixelFormat(imgParams.GetDataFormat(), (int)imgParams.GetLastImageStruct().color_filter_array);
+        if (pixelFormat == PixelFormat.InvalidPixelFormat)
+            throw new FormatException("The acquired image format or color filter is not supported.");
         long frameNumber = imgParams.GetFrameNum();
         ulong timeStamp = _pcTime0 + (ulong)Math.Round((imgParams.GetTimestamp() * TimeSpan.TicksPerSecond) - ((double)_acquisitionStartTime / 100));
-        uint saturationValue = (uint)imgParams.GetLastImageStruct().data_saturation;
 
-        return new GcBuffer(imageData: buffer,
-                            width: (uint)width,
-                            height: (uint)height,
-                            pixelFormat: pixelFormat,
-                            pixelDynamicRangeMax: saturationValue,
-                            frameID: frameNumber,
-                            timeStamp: timeStamp);
+        byte[] ownedData;
+        if (BufferPolicy == BUFFERPOLICY.SAFE)
+            ownedData = buffer;
+        else
+        {
+            ownedData = new byte[buffer.Length];
+            Buffer.BlockCopy(buffer, 0, ownedData, 0, buffer.Length);
+        }
+
+        var gcBuffer = new GcBuffer(ownedData,
+                                    (uint)width,
+                                    (uint)height,
+                                    pixelFormat,
+                                    frameNumber,
+                                    timeStamp,
+                                    (uint)imgParams.GetPaddingX());
+
+        return new NewBufferEventArgs(string.Empty,
+                                      DateTime.Now,
+                                      gcBuffer);
     }
 
     /// <summary>
     /// Get translated PFNC pixel format from xiAp.NET image format.
     /// </summary>
     /// <param name="imageFormat">Image format as defined by the xiApi.NET.</param>
+    /// <param name="colorFilter">Color filter array for RAW data.</param>
     /// <returns>Pixel format according to GenICam PFNC.</returns>
-    private static PixelFormat GetPixelFormat(int imageFormat)
+    private static PixelFormat GetPixelFormat(int imageFormat, int colorFilter)
     {
         return imageFormat switch
         {
@@ -301,8 +366,22 @@ public sealed partial class XiCam
             IMG_FORMAT.RGB64 => PixelFormat.BGRa16, // 16 bits per channel in BGRA byte order
             IMG_FORMAT.RGBPLANAR => PixelFormat.RGB8_Planar,
             IMG_FORMAT.RGB16_PLANAR => PixelFormat.RGB16_Planar,
-            IMG_FORMAT.RAW8 => PixelFormat.BayerBG8,
-            IMG_FORMAT.RAW16 => PixelFormat.BayerBG16,
+            IMG_FORMAT.RAW8 => colorFilter switch
+            {
+                IMG_COLOR_FILTER_ARRAY.BAYER_RGGB => PixelFormat.BayerRG8,
+                IMG_COLOR_FILTER_ARRAY.BAYER_BGGR => PixelFormat.BayerBG8,
+                IMG_COLOR_FILTER_ARRAY.BAYER_GRBG => PixelFormat.BayerGR8,
+                IMG_COLOR_FILTER_ARRAY.BAYER_GBRG => PixelFormat.BayerGB8,
+                _ => PixelFormat.InvalidPixelFormat,
+            },
+            IMG_FORMAT.RAW16 => colorFilter switch
+            {
+                IMG_COLOR_FILTER_ARRAY.BAYER_RGGB => PixelFormat.BayerRG16,
+                IMG_COLOR_FILTER_ARRAY.BAYER_BGGR => PixelFormat.BayerBG16,
+                IMG_COLOR_FILTER_ARRAY.BAYER_GRBG => PixelFormat.BayerGR16,
+                IMG_COLOR_FILTER_ARRAY.BAYER_GBRG => PixelFormat.BayerGB16,
+                _ => PixelFormat.InvalidPixelFormat,
+            },
             _ => PixelFormat.InvalidPixelFormat,
         };
     }

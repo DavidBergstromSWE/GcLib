@@ -1,16 +1,32 @@
 ﻿using System;
+using System.Threading;
+using System.Threading.Channels;
+using System.Threading.Tasks;
 using Cyotek.Collections.Generic;
+using GcLib.Utilities;
 using GcLib.Utilities.Numbers;
+using Microsoft.Extensions.Logging;
 
 namespace GcLib;
 
 /// <summary>
-/// Represents the datastream level in the GenICam/GenTL standard module hierarchy, providing an acquisition engine and being responsible for transferring images from device to image data consumers. 
+/// Represents the datastream level in the GenICam/GenTL standard module hierarchy, responsible for transferring buffers from device to consumers. 
 /// </summary>
+/// <remarks>Buffers can be transferred synchronously or asynchronously according to the configured <see cref="AcquisitionDeliveryMode"/>:
+/// <list type="bullet">
+/// <item>
+/// <description>Synchronous: Buffers are signaled by the <see cref="NewBuffer"/> event and enqueued to an internal output buffer queue. They can be retrieved by consumers through <see cref="RetrieveBuffer"/>.</description>
+/// </item>
+/// <item>
+/// <description>Asynchronous: Buffers are delivered to consumers through <see cref="BufferTransferred"/> events, using a non-blocking event dispatcher.</description>
+/// </item>
+/// </list>
+/// </remarks>
 /// <param name="bufferProducer">Buffer producer.</param>
 /// <param name="dataStreamID">Unique datastream ID.</param>
-/// <param name="bufferCapacity">Maximum size of ring buffer.</param>
-public sealed class GcDataStream(IBufferProducer bufferProducer, string dataStreamID, int bufferCapacity = 4) : IBufferStream
+/// <param name="outputQueueCapacity">Maximum size of output buffer queue in <see cref="AcquisitionDeliveryMode.Synchronous"/> mode.</param>
+/// <param name="deliveryMode">Delivery mode of transferred image buffers.</param>
+public sealed class GcDataStream(IBufferProducer bufferProducer, string dataStreamID, int outputQueueCapacity = 4, AcquisitionDeliveryMode deliveryMode = AcquisitionDeliveryMode.Synchronous) : IBufferStream
 {
     #region Fields
 
@@ -20,10 +36,29 @@ public sealed class GcDataStream(IBufferProducer bufferProducer, string dataStre
     private readonly IBufferProducer _device = bufferProducer;
 
     /// <summary>
-    /// Output buffer queue, containing images transferred from device input buffer pool and available to GenTL consumer.
-    /// ToDo: Use own implementation for a circular buffer instead?
+    /// Optional stream coordinator for coordinated start/stop across concurrent datastreams.
     /// </summary>
-    private readonly CircularBuffer<GcBuffer> _outputBufferQueue = new(capacity: bufferCapacity, allowOverwrite: true);
+    private readonly IStreamCoordinator _streamCoordinator = bufferProducer as IStreamCoordinator;
+
+    /// <summary>
+    /// Selected delivery mode.
+    /// </summary>
+    private readonly AcquisitionDeliveryMode _deliveryMode = deliveryMode;
+
+    /// <summary>
+    /// Output buffer queue, containing buffers available to synchronous consumers.
+    /// </summary>
+    private readonly CircularBuffer<GcBuffer> _outputBufferQueue = new(capacity: outputQueueCapacity, allowOverwrite: true);
+
+    /// <summary>
+    /// Synchronization lock for output buffer queue access.
+    /// </summary>
+    private readonly Lock _outputQueueLock = new();
+
+    /// <summary>
+    /// Provides a synchronization event used to block and release threads waiting for a buffer to be available in the output buffer queue.
+    /// </summary>
+    private readonly AutoResetEvent _waitHandle = new(false);
 
     /// <summary>
     /// Index of last grabbed image (used for counting dropped images).
@@ -40,6 +75,31 @@ public sealed class GcDataStream(IBufferProducer bufferProducer, string dataStre
     /// </summary>
     private ulong _imagesToAcquire;
 
+    /// <summary>
+    /// Buffer channel used in non-blocking event dispatch mode.
+    /// </summary>
+    private Channel<GcBuffer> _eventDispatchChannel;
+
+    /// <summary>
+    /// Cancellation token source for non-blocking event dispatch loop.
+    /// </summary>
+    private CancellationTokenSource _eventDispatchCancellationTokenSource;
+
+    /// <summary>
+    /// Background task dispatching transferred buffers to event subscribers.
+    /// </summary>
+    private Task _eventDispatchTask;
+
+    /// <summary>
+    /// Registration handle for stream-bound sink callbacks in producer.
+    /// </summary>
+    private IDisposable _bufferSinkRegistration;
+
+    /// <summary>
+    /// Tracks execution inside the asynchronous buffer dispatch loop.
+    /// </summary>
+    private readonly AsyncLocal<bool> _isDispatchingBuffers = new();
+
     #endregion
 
     #region Properties
@@ -50,9 +110,21 @@ public sealed class GcDataStream(IBufferProducer bufferProducer, string dataStre
     public string StreamID { get; } = dataStreamID;
 
     /// <summary>
+    /// Configured delivery mode.
+    /// </summary>
+    public AcquisitionDeliveryMode DeliveryMode => _deliveryMode;
+
+    /// <summary>
     /// Number of buffers waiting in the output buffer queue.
     /// </summary>
-    public int AwaitDeliveryCount => _outputBufferQueue.Size;
+    public int AwaitDeliveryCount
+    {
+        get
+        {
+            lock (_outputQueueLock)
+                return _outputBufferQueue.Size;
+        }
+    }
 
     /// <summary>
     /// Number of delivered frames since last acquisition start.
@@ -80,15 +152,6 @@ public sealed class GcDataStream(IBufferProducer bufferProducer, string dataStre
     public double FrameRateAverage { get; private set; } = 0;
 
     /// <summary>
-    /// Size capacity of datastream output buffer queue.
-    /// </summary>
-    public uint OutputBufferQueueCapacity
-    {
-        get => (uint)_outputBufferQueue.Capacity;
-        set => _outputBufferQueue.Capacity = (int)value;
-    }
-
-    /// <summary>
     /// True if the acquisition engine has started and streaming is active, false if not.
     /// </summary>
     public bool IsStreaming { get; private set; } = false;
@@ -103,18 +166,16 @@ public sealed class GcDataStream(IBufferProducer bufferProducer, string dataStre
     #region Events
 
     /// <summary>
-    /// Event announcing that an image buffer has been successfully transferred from the camera to the datastream, where the image buffer is supplied with the event.
+    /// Event announcing that an image buffer has been successfully transferred from device to datastream, where the image buffer is supplied with the event.
     /// </summary>
+    /// <remarks>This event will only be raised in <see cref="AcquisitionDeliveryMode.Asynchronous"/> delivery mode.</remarks>
     public event EventHandler<BufferTransferredEventArgs> BufferTransferred;
 
     /// <summary>
-    /// Event-invoking method announcing that an image buffer has been successfully transferred from the camera to the datastream, where the image buffer is supplied with the event.
+    /// Event announcing that a new buffer has been received from device and is available for retrieval. Use <see cref="RetrieveBuffer(out GcBuffer, int)"/> to retrieve the buffer.
     /// </summary>
-    /// <param name="buffer">Image buffer.</param>
-    private void OnBufferTransferred(GcBuffer buffer)
-    {
-        BufferTransferred?.Invoke(this, new BufferTransferredEventArgs(buffer));
-    }
+    /// <remarks>This event will only be raised in <see cref="AcquisitionDeliveryMode.Synchronous"/> delivery mode.</remarks>
+    public event EventHandler NewBuffer;
 
     /// <summary>
     /// Event announcing that acquisition in the datastream has been stopped.
@@ -122,38 +183,14 @@ public sealed class GcDataStream(IBufferProducer bufferProducer, string dataStre
     public event EventHandler StreamingStopped;
 
     /// <summary>
-    /// Event-invoking method announcing that acquisition in the datastream has been stopped.
-    /// </summary>
-    private void OnStreamingStopped()
-    {
-        StreamingStopped?.Invoke(this, EventArgs.Empty);
-    }
-
-    /// <summary>
     /// Event announcing that acquisition in the datastream has been started.
     /// </summary>
     public event EventHandler StreamingStarted;
 
     /// <summary>
-    /// Event-invoking method announcing that acquisition in the datastream has been started.
-    /// </summary>
-    private void OnStreamingStarted()
-    {
-        StreamingStarted?.Invoke(this, EventArgs.Empty);
-    }
-
-    /// <summary>
     /// Event announcing that an image frame has been dropped (lost) during acquisition, where the total (aggregated) number of frames dropped from the datastream is provided with the event.
     /// </summary>
-    public event EventHandler<FrameDroppedEventArgs> FrameDropped;
-
-    /// <summary>
-    /// Event-invoking method announcing that an image frame has been dropped (lost) during acquisition.
-    /// </summary>
-    private void OnFrameDropped()
-    {
-        FrameDropped?.Invoke(this, new FrameDroppedEventArgs(LostFrameCount));
-    }
+    public event EventHandler<BufferDroppedEventArgs> BufferDropped;
 
     #endregion
 
@@ -164,12 +201,19 @@ public sealed class GcDataStream(IBufferProducer bufferProducer, string dataStre
     /// </summary>
     public void Close()
     {
-        // Stop active acquisition and unregister from NewBuffer events.
+        // Stop acquisition if it is currently active.
         if (IsStreaming)
             Stop();
 
-        // Flush output buffer queue.      
-        _outputBufferQueue.Clear();
+        // Unregister stream-bound sink callbacks.
+        _bufferSinkRegistration?.Dispose();
+        _bufferSinkRegistration = null;
+
+        // Dispose of wait handle.
+        _waitHandle?.Dispose();
+
+        // Flush output buffer queue.
+        FlushQueue();
 
         // Reset streaming statistics.
         ResetStatistics();
@@ -178,53 +222,93 @@ public sealed class GcDataStream(IBufferProducer bufferProducer, string dataStre
     }
 
     /// <summary>
-    /// Retrieves image buffer from beginning of output buffer queue.
-    /// </summary>
-    /// <param name="buffer">Image buffer (or null if none is available).</param>
-    /// <returns>True if buffer retrieval was successful, false if not.</returns>
-    public bool RetrieveImage(out GcBuffer buffer)
-    {
-        buffer = null;
-
-        // Dequeue buffer.
-        if (_outputBufferQueue.IsEmpty == false)
-            buffer = _outputBufferQueue.Get();
-
-        return buffer != null;
-    }
-
-    /// <summary>
     /// Starts streaming images from device continuously until manually stopped. If <paramref name="numImages"/> is specified the acquisition stops automatically after the specified number of images have been acquired.
     /// </summary>
     /// <remarks>
-    /// Images can be grabbed from datastream by subscribing to <see cref="BufferTransferred"/> event (preferred) or by grabbing them from output buffer queue using <see cref="RetrieveImage(out GcBuffer)"/>.
+    /// Images can be grabbed from datastream by subscribing to <see cref="BufferTransferred"/> event or by grabbing them from output buffer queue using <see cref="RetrieveBuffer(out GcBuffer, int)"/>.
     /// </remarks>
     /// <param name="numImages">Number of images to acquire.</param>
     /// <exception cref="InvalidOperationException"></exception>
     public void Start(ulong numImages = Constants.GENTL_INFINITE)
     {
+        if (IsOpen == false)
+            throw new InvalidOperationException("Datastream is closed!");
+
         if (IsStreaming)
             throw new InvalidOperationException("Datastream is already streaming!");
 
+        // Reset streaming statistics.
         ResetStatistics();
 
-        // Flush queue.
-        _outputBufferQueue.Clear();
+        // Reset output buffer queue to ensure that no stale buffers are present before starting acquisition.
+        FlushQueue();
 
-        // Number of images to acquire.
-        _imagesToAcquire = numImages;
+        // Flag indicating whether the event dispatch pipeline has been initialized successfully.
+        bool eventDispatchInitialized = false;
 
-        // Register to events.
-        _device.NewBuffer += OnNewBuffer;
-        _device.FailedBuffer += OnFailedBuffer;
+        // Flag indicating whether stream acquisition reservation/start succeeded and requires rollback on failure.
+        bool streamAcquisitionStarted = false;
 
-        // Start acquisition in camera.
-        _device.StartAcquisition();
+        try
+        {
+            // Initialize event dispatch pipeline if asynchronous delivery mode is selected.
+            if (_deliveryMode == AcquisitionDeliveryMode.Asynchronous)
+            {
+                InitializeEventDispatchPipeline();
+                eventDispatchInitialized = true;
+            }
 
-        IsStreaming = true;
+            // Number of images to acquire.
+            _imagesToAcquire = numImages;
 
-        // Raise event.
-        OnStreamingStarted();
+            // Register datastream as a receiver of buffers from device, providing callbacks for new buffer and failed buffer events.
+            _bufferSinkRegistration = _device.RegisterBufferSink(StreamID, OnDeviceNewBuffer, OnDeviceFailedBuffer);
+
+            // Reset wait handle to ensure that any waiting threads are blocked until a new buffer is available.
+            _waitHandle.Reset();
+
+            // Mark as streaming before starting acquisition so producer-side stream lookups can resolve this stream during startup callbacks.
+            IsStreaming = true;
+
+            // Start acquisition coordinated with the producer, if supported.
+            if (_streamCoordinator != null)
+                _streamCoordinator.StartStream(StreamID);
+            else
+                _device.StartAcquisition();
+
+            streamAcquisitionStarted = true;
+
+            // Raise event that streaming has started.
+            OnStreamingStarted();
+        }
+        catch
+        {
+            // If acquisition was started successfully, attempt to stop it to roll back to a clean state. Any exceptions during this rollback are ignored to avoid masking the original exception.
+            if (streamAcquisitionStarted)
+            {
+                try
+                {
+                    if (_streamCoordinator != null)
+                        _streamCoordinator.StopStream(StreamID);
+                    else
+                        _device.StopAcquisition();
+                }
+                catch
+                {
+                }
+            }
+
+            // Roll back partially initialized start state.
+            _bufferSinkRegistration?.Dispose();
+            _bufferSinkRegistration = null;
+            IsStreaming = false;
+
+            // Stop event dispatch pipeline if it was initialized before exception occurred.
+            if (eventDispatchInitialized)
+                StopEventDispatchPipeline();
+
+            throw;
+        }
     }
 
     /// <summary>
@@ -235,17 +319,66 @@ public sealed class GcDataStream(IBufferProducer bufferProducer, string dataStre
         if (IsStreaming == false)
             return;
 
-        // Stop acquisition in device.
-        _device.StopAcquisition();
+        try
+        {
+            // Stop acquisition in device, coordinated across active datastreams if supported.
+            if (_streamCoordinator != null)
+                _streamCoordinator.StopStream(StreamID);
+            else
+                _device.StopAcquisition();
+        }
+        finally
+        {
+            // Unregister stream-bound sink callbacks.
+            _bufferSinkRegistration?.Dispose();
+            _bufferSinkRegistration = null;
 
-        // Unregister events.
-        _device.NewBuffer -= OnNewBuffer;
-        _device.FailedBuffer -= OnFailedBuffer;
+            // Stop event dispatch pipeline if asynchronous delivery mode is selected.
+            if (_deliveryMode == AcquisitionDeliveryMode.Asynchronous)
+                StopEventDispatchPipeline();
 
-        IsStreaming = false;
+            IsStreaming = false;
+        }
 
-        // Raise event.
+        // Raise streaming stopped event.
         OnStreamingStopped();
+    }
+
+    /// <summary>
+    /// Retrieves <paramref name="buffer"/> from output buffer queue. The method blocks until a buffer is available or until a specified <paramref name="timeout"/> has elapsed.
+    /// </summary>
+    /// <param name="buffer">Buffer retrieved (or <see cref="null"/> if none was available within the specified timeout).</param>
+    /// <param name="timeout">Timeout in milliseconds to wait.</param>
+    /// <returns>True if buffer retrieval was successful, false if not.</returns>
+    public bool RetrieveBuffer(out GcBuffer buffer, int timeout = 1000)
+    {
+        // Reset output parameter to null.
+        buffer = null;
+
+        // Only applicable to open queued datastreams.
+        if (IsOpen == false || _deliveryMode != AcquisitionDeliveryMode.Synchronous)
+            return false;
+
+        // Fast path: retrieve immediately if queue already contains data.
+        lock (_outputQueueLock)
+        {
+            if (_outputBufferQueue.IsEmpty == false)
+            {
+                buffer = _outputBufferQueue.Get();
+                return true;
+            }
+        }
+
+        // Wait for a buffer to be available in the output buffer queue, with a specified timeout.
+        _waitHandle.WaitOne(timeout);
+
+        lock (_outputQueueLock)
+        {
+            if (_outputBufferQueue.IsEmpty == false)
+                buffer = _outputBufferQueue.Get();
+        }
+
+        return buffer != null;
     }
 
     /// <summary>
@@ -260,18 +393,6 @@ public sealed class GcDataStream(IBufferProducer bufferProducer, string dataStre
     #endregion
 
     #region Private Methods
-
-    /// <summary>
-    /// Reset streaming statistics.
-    /// </summary>
-    private void ResetStatistics()
-    {
-        DeliveredFrameCount = 0;
-        LostFrameCount = 0;
-        FrameRate = 0;
-        FrameRateAverage = 0;
-        FailedFrameCount = 0;
-    }
 
     /// <summary>
     /// Updates streaming statistics, including number of delivered frames, lost frames and actual/average framerates.
@@ -293,35 +414,206 @@ public sealed class GcDataStream(IBufferProducer bufferProducer, string dataStre
         // Update frame ID of last grabbed image.
         _lastFrameID = frameID;
 
-        // Calculate actual framerate.
-        FrameRate = (double)TimeSpan.TicksPerSecond / (timeStamp - _lastTimeStamp);
-
-        // Calculate average framerate.
-        FrameRateAverage += (FrameRate - FrameRateAverage) / (DeliveredFrameCount + LostFrameCount); // running average since acquisition start
+        // Calculate actual/average framerate only when timestamp delta is valid.
+        if (timeStamp > _lastTimeStamp)
+        {
+            ulong deltaTicks = timeStamp - _lastTimeStamp;
+            FrameRate = FrameRateCalculator.Calculate(deltaTicks, 1, TimeSpan.TicksPerSecond);
+            FrameRateAverage += (FrameRate - FrameRateAverage) / (DeliveredFrameCount + LostFrameCount); // running average since acquisition start
+        }
 
         // Update timestamp of last grabbed image.
         _lastTimeStamp = timeStamp;
     }
 
     /// <summary>
-    /// Event-handling method to <see cref="GcDevice.NewBuffer"/> events raised in device, adding buffer supplied with event to output buffer queue and signaling a <see cref="BufferTransferred"/> event.
+    /// Reset streaming statistics.
     /// </summary>
-    private void OnNewBuffer(object sender, NewBufferEventArgs e)
+    private void ResetStatistics()
     {
-        // Retrieve image data from event argument.
-        GcBuffer buffer = e.Buffer;
+        DeliveredFrameCount = 0;
+        LostFrameCount = 0;
+        FrameRate = 0;
+        FrameRateAverage = 0;
+        FailedFrameCount = 0;
+        _lastFrameID = 0;
+        _lastTimeStamp = 0;
+    }
 
-        if (buffer == null)
+    /// <summary>
+    /// Clears output buffer queue.
+    /// </summary>
+    private void FlushQueue()
+    {
+        lock (_outputQueueLock)
+        {
+            while (_outputBufferQueue.IsEmpty == false)
+                _outputBufferQueue.Get();
+        }
+    }
+
+    /// <summary>
+    /// Initializes the non-blocking event-dispatch pipeline.
+    /// </summary>
+    private void InitializeEventDispatchPipeline()
+    {
+        if (_deliveryMode != AcquisitionDeliveryMode.Asynchronous)
             return;
 
-        // Add image buffer to output buffer queue.
-        _outputBufferQueue.Put(buffer);
+        // Create a bounded channel for event dispatching.
+        int capacity = Math.Max(1, _outputBufferQueue.Capacity); // Use the same capacity as the output buffer queue.
+        _eventDispatchChannel = Channel.CreateBounded<GcBuffer>(new BoundedChannelOptions(capacity)
+        {
+            FullMode = BoundedChannelFullMode.Wait, // Block when full to avoid dropping buffers.
+            SingleReader = true,                    // Single reader for dispatching buffers.
+            SingleWriter = false,                   // Multiple writers can enqueue buffers from different threads.
+            AllowSynchronousContinuations = false   // Prevent synchronous continuations to avoid potential deadlocks.
+        });
+
+        // Start the background task for dispatching buffers to event subscribers, with cancellation support.
+        _eventDispatchCancellationTokenSource = new CancellationTokenSource();
+        _eventDispatchTask = Task.Run(() => DispatchBuffersAsync(_eventDispatchCancellationTokenSource.Token));
+    }
+
+    /// <summary>
+    /// Stops and disposes non-blocking event-dispatch pipeline. 
+    /// </summary>
+    private void StopEventDispatchPipeline()
+    {
+        // Complete the channel so queued buffers can drain before the dispatch task exits.
+        _eventDispatchChannel?.Writer.TryComplete();
+
+        Task dispatchTask = _eventDispatchTask;
+        if (dispatchTask != null && _isDispatchingBuffers.Value == false)
+            dispatchTask.Wait();
+
+        // Dispose of the cancellation token source and reset the dispatch task and channel references.
+        _eventDispatchCancellationTokenSource?.Dispose();
+        _eventDispatchTask = null;
+        _eventDispatchCancellationTokenSource = null;
+        _eventDispatchChannel = null;
+    }
+
+    /// <summary>
+    /// Queues a buffer for asynchronous event dispatch, applying bounded-channel backpressure.
+    /// </summary>
+    /// <param name="buffer">Buffer to dispatch.</param>
+    private void PublishBufferEventDriven(GcBuffer buffer)
+    {
+        if (_eventDispatchChannel == null)
+            return;
+
+        try
+        {
+            _eventDispatchChannel.Writer.WriteAsync(buffer).AsTask().GetAwaiter().GetResult();
+        }
+        catch (ChannelClosedException)
+        {
+            LostFrameCount++;
+            OnFrameDropped();
+        }
+    }
+
+    /// <summary>
+    /// Dispatches buffers asynchronously to event subscribers.
+    /// </summary>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <exception cref="OperationCanceledException">Thrown if the operation is canceled.</exception>
+    /// <exception cref="ChannelClosedException">Thrown if the channel is closed before all buffers are dispatched.</exception>
+    private async Task DispatchBuffersAsync(CancellationToken cancellationToken)
+    {
+        // If the event dispatch channel is not initialized, exit the method.
+        if (_eventDispatchChannel == null)
+            return;
+
+        // Get the reader for the channel.
+        ChannelReader<GcBuffer> reader = _eventDispatchChannel.Reader;
+
+        _isDispatchingBuffers.Value = true;
+        try
+        {
+            // Continuously read buffers from the channel and invoke the BufferTransferred event.
+            while (await reader.WaitToReadAsync(cancellationToken).ConfigureAwait(false))
+            {
+                // Read all available buffers from the channel.
+                while (reader.TryRead(out GcBuffer buffer))
+                {
+                    try
+                    {
+                        // Invoke the BufferTransferred event for the buffer.
+                        OnBufferTransferred(buffer);
+                    }
+                    catch (Exception ex)
+                    {
+                        if (GcLibrary.Logger.IsEnabled(LogLevel.Error))
+                            GcLibrary.Logger.LogError(ex, "Unhandled exception while delivering a buffer to datastream {StreamId}", StreamID);
+                    }
+                }
+            }
+        }
+        finally
+        {
+            _isDispatchingBuffers.Value = false;
+        }
+    }
+
+    /// <summary>
+    /// Event-handling method to <see cref="GcDevice.NewBuffer"/> events raised in device, delivering buffers based on configured delivery mode.
+    /// </summary>
+    private void OnDeviceNewBuffer(object sender, NewBufferEventArgs e)
+    {
+        // Ignore late callbacks when stream is closed/stopped.
+        if (IsOpen == false || IsStreaming == false)
+            return;
+
+        // Ignore buffers from other datastreams.
+        if (string.IsNullOrEmpty(e.StreamID) == false && string.Equals(e.StreamID, StreamID, StringComparison.Ordinal) == false)
+            return;
+
+        // Ignore buffers with no payload.
+        if (e.Buffer?.ImageData == null || e.Buffer.ImageData.Length <= 0)
+            return; // Throw new InvalidOperationException("New buffer event has no payload!")?
+
+        var buffer = e.Buffer;
 
         // Update datastream stats.
         UpdateStatistics(buffer.FrameID, buffer.TimeStamp);
 
-        // Raise event.
-        OnBufferTransferred(buffer);
+        // Deliver buffer to consumers based on configured delivery mode.
+        if (_deliveryMode == AcquisitionDeliveryMode.Synchronous) // synchronous delivery mode
+        {
+            lock (_outputQueueLock)
+            {
+                // If queue is full, recycle the oldest queued buffer before enqueueing this one.
+                if (_outputBufferQueue.Size == _outputBufferQueue.Capacity)
+                {
+                    _outputBufferQueue.Get();
+                    LostFrameCount++;
+                    OnFrameDropped();
+                }
+
+                // Add image buffer to output buffer queue.
+                _outputBufferQueue.Put(buffer);
+            }
+
+            // Signal waiting threads that a buffer is available.
+            try
+            {
+                _waitHandle.Set();
+            }
+            catch (ObjectDisposedException)
+            {
+                return;
+            }
+
+            // Raise new buffer event.
+            OnNewBuffer();
+        }
+        else // asynchronous delivery mode
+        {
+            // Publish buffer to event dispatch channel, applying bounded-channel backpressure.
+            PublishBufferEventDriven(buffer);
+        }
 
         // Automatically stop acquisition when frame count target condition is met.
         if (DeliveredFrameCount == _imagesToAcquire)
@@ -331,9 +623,53 @@ public sealed class GcDataStream(IBufferProducer bufferProducer, string dataStre
     /// <summary>
     /// Event-handling method to <see cref="GcDevice.FailedBuffer"/> events, incrementing the number of failed buffer.
     /// </summary>
-    private void OnFailedBuffer(object sender, EventArgs e)
+    private void OnDeviceFailedBuffer(object sender, EventArgs e)
     {
+        if (IsOpen == false || IsStreaming == false)
+            return;
+
         FailedFrameCount++;
+    }
+
+    /// <summary>
+    /// Event-invoking method announcing that an image buffer has been successfully transferred from device to datastream, where the image buffer is supplied with the event.
+    /// </summary>
+    /// <param name="buffer">Image buffer.</param>
+    private void OnBufferTransferred(GcBuffer buffer)
+    {
+        BufferTransferred?.Invoke(this, new BufferTransferredEventArgs(buffer));
+    }
+
+    /// <summary>
+    /// Event-invoking method announcing to consumers that a new buffer is available for retrieval and further processing.
+    /// </summary>
+    private void OnNewBuffer()
+    {
+        NewBuffer?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>
+    /// Event-invoking method announcing that acquisition in the datastream has been stopped.
+    /// </summary>
+    private void OnStreamingStopped()
+    {
+        StreamingStopped?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>
+    /// Event-invoking method announcing that acquisition in the datastream has been started.
+    /// </summary>
+    private void OnStreamingStarted()
+    {
+        StreamingStarted?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>
+    /// Event-invoking method announcing that an image frame has been dropped (lost) during acquisition.
+    /// </summary>
+    private void OnFrameDropped()
+    {
+        BufferDropped?.Invoke(this, new BufferDroppedEventArgs(LostFrameCount));
     }
 
     #endregion

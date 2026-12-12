@@ -6,19 +6,25 @@ namespace GcLib;
 /// Provides data for an event announcing a new buffer.
 /// </summary>
 /// <remarks>
-/// Creates a new instance of the class, providing data for the event.
+/// Creates event args with stream information and the acquired buffer.
 /// </remarks>
-/// <param name="buffer">Buffer.</param>
-/// <param name="receptionTime">Reception time at host (PC).</param>
-public sealed class NewBufferEventArgs(GcBuffer buffer, DateTime receptionTime) : EventArgs
+/// <param name="buffer">Acquired buffer.</param>
+/// <param name="receptionTime">Reception time of new buffer at host (PC).</param>
+/// <param name="streamID">Unique ID of the datastream that produced the buffer.</param>
+public sealed class NewBufferEventArgs(string streamID, DateTime receptionTime, GcBuffer buffer) : EventArgs
 {
     /// <summary>
-    /// The new buffer.
+    /// Unique ID of the datastream that produced the buffer.
     /// </summary>
-    public GcBuffer Buffer { get; } = buffer;
+    public string StreamID { get; } = streamID ?? throw new ArgumentNullException(nameof(streamID));
 
     /// <summary>
     /// Reception time of new buffer at host (PC).
     /// </summary>
     public DateTime ReceptionTime { get; } = receptionTime;
+
+    /// <summary>
+    /// Buffer data and metadata.
+    /// </summary>
+    public GcBuffer Buffer { get; } = buffer ?? throw new ArgumentNullException(nameof(buffer));
 }

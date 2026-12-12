@@ -10,9 +10,14 @@ namespace GcLib;
 /// <summary>
 /// Vendor-specific device class providing an interface to Spinnaker.NET from Teledyne FLIR.
 /// </summary>
-public sealed partial class SpinCam : GcDevice, IDeviceEnumerator, IDeviceClassDescriptor
+public sealed partial class SpinCam : GcDevice<SpinCam>, IDeviceFactory<SpinCam>
 {
     #region Fields
+
+    /// <summary>
+    /// Stores the shared managed system instance.
+    /// </summary>
+    private static ManagedSystem _system;
 
     /// <summary>
     /// Camera device.
@@ -74,10 +79,10 @@ public sealed partial class SpinCam : GcDevice, IDeviceEnumerator, IDeviceClassD
 
     #endregion
 
-    #region Public methods
+    #region Protected methods
 
     /// <inheritdoc/>
-    public override void Close()
+    protected override void OnDeviceClosed()
     {
         // Stop connection checking timer and dispose of it.
         _checkConnectionTimer.Stop();
@@ -98,8 +103,6 @@ public sealed partial class SpinCam : GcDevice, IDeviceEnumerator, IDeviceClassD
         _camera.DeInit();
 
         _camera.Dispose();
-
-        base.Close();
     }
 
     #endregion
@@ -136,7 +139,20 @@ public sealed partial class SpinCam : GcDevice, IDeviceEnumerator, IDeviceClassD
 
     #endregion
 
-    #region IDeviceEnumerator
+    #region IDeviceFactory
+
+    /// <inheritdoc/>
+    public static void Initialize()
+    {
+        // Create a new instance of the SpinnakerNET system (forces assembly to load, ensuring that API is available before moving on)
+        _system = new ManagedSystem();
+
+        // Update device class info with the actual version of the SpinnakerNET assembly.
+        DeviceClassInfo = new GcDeviceClassInfo("SpinnakerNet", _system.GetLibraryVersion().ToString(), typeof(SpinCam));
+    }
+
+    /// <inheritdoc/>
+    public static GcDeviceClassInfo DeviceClassInfo { get; private set; } = new GcDeviceClassInfo("SpinnakerNet", FileHelper.GetAssemblyFileVersion("SpinnakerNET_v140.dll"), typeof(SpinCam));
 
     /// <inheritdoc/>
     public static List<GcDeviceInfo> EnumerateDevices()
@@ -152,17 +168,18 @@ public sealed partial class SpinCam : GcDevice, IDeviceEnumerator, IDeviceClassD
     }
 
     /// <inheritdoc/>
-    public static void Dispose()
+    public static SpinCam CreateDevice(GcDeviceInfo deviceInfo)
     {
-        // SpinnakerNET does not require explicit disposal of the system, as it is managed by the library itself.
+        return new SpinCam(deviceInfo.UniqueID);
     }
 
-    #endregion
-
-    #region IDeviceClassDescriptor
-
     /// <inheritdoc/>
-    public static GcDeviceClassInfo DeviceClassInfo { get; } = new GcDeviceClassInfo("SpinnakerNet", FileHelper.GetAssemblyFileVersion("SpinnakerNET_v140.dll"), typeof(SpinCam));
+    public static void Release()
+    {
+        // Dispose of the SpinnakerNET system.
+        _system?.Dispose();
+        _system = null;
+    }
 
     #endregion
 }

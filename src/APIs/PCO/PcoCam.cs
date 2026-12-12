@@ -9,7 +9,7 @@ namespace GcLib;
 /// <summary>
 /// Vendor-specific device class providing an interface to the PCO SDK from PCO Imaging (PCO AG).
 /// </summary>
-public sealed partial class PcoCam : GcDevice, IDeviceEnumerator, IDeviceClassDescriptor
+public sealed partial class PcoCam : GcDevice<PcoCam>, IDeviceFactory<PcoCam>
 {
     #region Fields
 
@@ -66,18 +66,16 @@ public sealed partial class PcoCam : GcDevice, IDeviceEnumerator, IDeviceClassDe
 
     #endregion
 
-    #region Public methods
+    #region Protected methods
 
     /// <inheritdoc/>
-    public override void Close()
+    protected override void OnDeviceClosed()
     {
         // Stop connection checking timer and dispose of it.
         _checkConnectionTimer?.Stop();
         _checkConnectionTimer?.Dispose();
 
         _genApi?.Dispose();
-
-        base.Close();
     }
 
     #endregion
@@ -120,12 +118,23 @@ public sealed partial class PcoCam : GcDevice, IDeviceEnumerator, IDeviceClassDe
 
     #endregion
 
-    #region IDeviceEnumerator
+    #region IDeviceFactory
 
-    /// <summary>
-    /// Enumerates and returns a list of available devices of type <see cref="PcoCam"/>.
-    /// </summary>
-    /// <returns>List of available devices.</returns>
+    /// <inheritdoc/>
+    public static void Initialize()
+    {
+        // Force assembly to load, ensuring that API is available before moving on.
+        typeof(LibWrapper).ToString();
+
+        // Initialize PCO SDK library
+        // ToDo: Check if this is necessary
+        //LibWrapper.PCO_InitializeLib(); // needs to be added to the PCO SDK wrapper (currently not available)
+    }
+
+    /// <inheritdoc/>
+    public static GcDeviceClassInfo DeviceClassInfo { get; } = new GcDeviceClassInfo("pco.sdk.net", FileHelper.GetAssemblyFileVersion("SC2_Cam.dll"), typeof(PcoCam));
+
+    /// <inheritdoc/>
     public static List<GcDeviceInfo> EnumerateDevices()
     {
         var deviceList = new List<GcDeviceInfo>();
@@ -160,23 +169,19 @@ public sealed partial class PcoCam : GcDevice, IDeviceEnumerator, IDeviceClassDe
         return deviceList;
     }
 
-    public static void Dispose()
+    /// <inheritdoc/>
+    public static PcoCam CreateDevice(GcDeviceInfo deviceInfo)
     {
-        // Close PCO SDK library.
-        // ToDo: Check if this is necessary (or if it is already closed by the SDK).
-        try
-        {
-            //LibWrapper.PCO_CloseLib();
-        }
-        catch { }
+        return new PcoCam(deviceInfo.UniqueID);
     }
 
-    #endregion
-
-    #region IDeviceClassDescriptor
-
     /// <inheritdoc/>
-    public static GcDeviceClassInfo DeviceClassInfo { get; } = new GcDeviceClassInfo("pco.sdk.net", FileHelper.GetAssemblyFileVersion("SC2_Cam.dll"), typeof(PcoCam));
+    public static void Release()
+    {
+        // Close PCO SDK library
+        // ToDo: Check if this is necessary
+        //LibWrapper.PCO_CloseLib(); // needs to be added to the PCO SDK wrapper (currently not available)
+    }
 
     #endregion
 }

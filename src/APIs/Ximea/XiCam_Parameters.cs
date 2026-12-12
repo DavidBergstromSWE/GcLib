@@ -97,16 +97,8 @@ public sealed partial class XiCam
                         accessMode = parameterNode.SelectSingleNode("*[name()='ImposedAccessMode']").FirstChild.Value;
 
                     // Get parameter dependencies.
-                    bool isSelector = false;
-                    List<string> selectedParameters = null;
-                    XmlNodeList selectedParameterNodes = parameterNode.SelectNodes("*[name()='pSelected']");
-                    if (selectedParameterNodes.Count > 1)
-                    {
-                        isSelector = true;
-                        selectedParameters = [];
-                        foreach (XmlNode node in selectedParameterNodes)
-                            selectedParameters.Add(node.FirstChild.Value);
-                    }
+                    List<string> selectedParameters = GetSelectedParameters(parameterNode);
+                    bool isSelector = selectedParameters.Count > 0;
 
                     // Get xiApi.NET-specific parameter name.
                     string xiApiParameter = parameterNode.SelectSingleNode("*[name()='Xiapi_Par']").FirstChild.Value;
@@ -312,16 +304,31 @@ public sealed partial class XiCam
         return new GcDeviceParameterCollection(this, parameterList, failedParameterList);
     }
 
+    private static List<string> GetSelectedParameters(XmlNode parameterNode)
+    {
+        var selectedParameters = new List<string>();
+        foreach (XmlNode node in parameterNode.SelectNodes("*[name()='pSelected']"))
+        {
+            // Skip empty nodes (e.g. <pSelected />).
+            if (node.FirstChild?.Value is { Length: > 0 } value)
+                selectedParameters.Add(value);
+        }
+        return selectedParameters;
+    }
+
     /// <inheritdoc/>
     protected override string GetParameterValue(string parameterName)
     {
+        if (Parameters.IsImplemented(parameterName) == false)
+            return null; // Do nothing if the feature is not found.
+
         GcParameter parameter = Parameters[parameterName];
         string xiApiParameter = _xiApiParameterList[parameterName];
 
         return parameter.Type switch
         {
             GcParameterType.Integer => _xiCam.GetParamInt(xiApiParameter).ToString(),
-            GcParameterType.Float => _xiCam.GetParamFloat(xiApiParameter).ToString(),
+            GcParameterType.Float => _xiCam.GetParamFloat(xiApiParameter).ToString(CultureInfo.InvariantCulture),
             GcParameterType.String => _xiCam.GetParamString(xiApiParameter).ToString(),
             GcParameterType.Boolean => (_xiCam.GetParamInt(xiApiParameter) == 1).ToString(),
             GcParameterType.Enumeration => (parameter as GcEnumeration).GetEntry(Convert.ToInt32(_xiCam.GetParamString(xiApiParameter))).ValueString,
@@ -332,6 +339,9 @@ public sealed partial class XiCam
     /// <inheritdoc/>
     protected override void SetParameterValue(string parameterName, string parameterValue)
     {
+        if (Parameters.IsImplemented(parameterName) == false)
+            return; // Do nothing if the feature is not found.
+
         string xiApiParameter = _xiApiParameterList[parameterName];
 
         try
@@ -343,7 +353,7 @@ public sealed partial class XiCam
                     break;
 
                 case GcParameterType.Float:
-                    _xiCam.SetParam(xiApiParameter, Convert.ToSingle(parameterValue));
+                    _xiCam.SetParam(xiApiParameter, Convert.ToSingle(parameterValue, CultureInfo.InvariantCulture));
                     break;
 
                 case GcParameterType.String:
@@ -369,12 +379,18 @@ public sealed partial class XiCam
     /// <inheritdoc/>
     protected override void ExecuteParameterCommand(string parameterName)
     {
+        if (Parameters.IsImplemented(parameterName) == false)
+            return; // Do nothing if the feature is not found.
+
         (Parameters[parameterName] as GcCommand)?.Execute();
     }
 
     /// <inheritdoc/>
     protected override GcBoolean GetBoolean(string parameterName)
     {
+        if (Parameters.IsImplemented(parameterName) == false)
+            return null; // Return null if the feature is not found.
+
         if (Parameters[parameterName] is GcBoolean gcBoolean)
         {
             // Retrieve current value from camera using API.
@@ -392,6 +408,9 @@ public sealed partial class XiCam
     /// <inheritdoc/>
     protected override GcCommand GetCommand(string parameterName)
     {
+        if (Parameters.IsImplemented(parameterName) == false)
+            return null;
+
         if (Parameters[parameterName] is GcCommand gcCommand)
             return gcCommand;
         else return new GcCommand(parameterName);
@@ -400,6 +419,9 @@ public sealed partial class XiCam
     /// <inheritdoc/>
     protected override GcEnumeration GetEnumeration(string parameterName)
     {
+        if (Parameters.IsImplemented(parameterName) == false)
+            return null;
+
         if (Parameters[parameterName] is GcEnumeration gcEnumeration)
         {
             // Retrieve current value from camera using API.
@@ -416,6 +438,9 @@ public sealed partial class XiCam
     /// <inheritdoc/>
     protected override GcFloat GetFloat(string parameterName)
     {
+        if (Parameters.IsImplemented(parameterName) == false)
+            return null;
+
         if (Parameters[parameterName] is GcFloat gcFloat)
         {
             // Retrieve current value from camera using API.
@@ -432,6 +457,9 @@ public sealed partial class XiCam
     /// <inheritdoc/>
     protected override GcInteger GetInteger(string parameterName)
     {
+        if (Parameters.IsImplemented(parameterName) == false)
+            return null;
+
         if (Parameters[parameterName] is GcInteger gcInteger)
         {
             // Retrieve current value from camera using API.
@@ -448,6 +476,9 @@ public sealed partial class XiCam
     /// <inheritdoc/>
     protected override GcString GetString(string parameterName)
     {
+        if (Parameters.IsImplemented(parameterName) == false)
+            return null;
+
         if (Parameters[parameterName] is GcString gcString)
         {
             // Retrieve current value from camera using API.

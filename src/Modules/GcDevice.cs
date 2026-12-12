@@ -2,15 +2,17 @@
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.ExceptionServices;
 using System.Threading;
 using GcLib.Utilities.Collections;
 
 namespace GcLib;
 
 /// <summary>
-/// Represents the device level in the GenICam/GenTL standard module hierarchy, responsible for device communication and instantiation of datastreams. All API-derived device classes need to inherit from this abstract base class.
+/// Represents the device level in the GenICam/GenTL standard module hierarchy, responsible for device communication and instantiation of datastreams.
 /// </summary>
-public abstract partial class GcDevice : IBufferProducer, IEnumerable<GcDataStream>
+/// <remarks>All API-derived device classes need to inherit from this abstract base class through <see cref="GcDevice{TDevice}"/>.</remarks> 
+public abstract partial class GcDevice : IBufferProducer, IStreamCoordinator, IEnumerable<GcDataStream>
 {
     #region Fields
 
@@ -18,6 +20,36 @@ public abstract partial class GcDevice : IBufferProducer, IEnumerable<GcDataStre
     /// Dictionary containing the available datastreams on the device, where key is datastream ID and value is the datastream.
     /// </summary>
     protected Dictionary<string, GcDataStream> _dataStreamList;
+
+    /// <summary>
+    /// Synchronization lock for datastream collection access.
+    /// </summary>
+    private readonly Lock _dataStreamListLock = new();
+
+    /// <summary>
+    /// Synchronizes access to acquisition operations.
+    /// </summary>
+    private readonly Lock _acquisitionLock = new();
+
+    /// <summary>
+    /// Synchronizes close operations and prevents reentrant close notifications.
+    /// </summary>
+    private readonly Lock _closeLock = new();
+
+    /// <summary>
+    /// True after this device has begun closing.
+    /// </summary>
+    private bool _isClosed;
+
+    /// <summary>
+    /// Tracks datastreams with active acquisitions.
+    /// </summary>
+    private readonly HashSet<string> _activeDataStreamAcquisitions = [];
+
+    /// <summary>
+    /// Registered stream-bound sinks for buffer and failure delivery, where key is datastream ID and value is a tuple containing the new-buffer and failed-buffer callbacks.
+    /// </summary>
+    private readonly Dictionary<string, (Action<object, NewBufferEventArgs> OnNewBuffer, Action<object, EventArgs> OnFailedBuffer)> _bufferSinks = [];
 
     #endregion
 
@@ -41,12 +73,17 @@ public abstract partial class GcDevice : IBufferProducer, IEnumerable<GcDataStre
     /// <summary>
     /// Size (number of buffers) of device input buffer pool. 
     /// </summary>
-    public abstract uint BufferCapacity { get; set; }
+    public virtual uint BufferCapacity { get; set; } = 4;
 
     /// <summary>
     /// Acquisition status of device.
     /// </summary>
     public bool IsAcquiring { get; protected set; }
+
+    /// <summary>
+    /// Maximum number of datastreams that can acquire concurrently. A value of one means concurrent acquisition is not supported.
+    /// </summary>
+    public virtual uint MaxConcurrentStreams => 1;
 
     #endregion
 
@@ -55,7 +92,7 @@ public abstract partial class GcDevice : IBufferProducer, IEnumerable<GcDataStre
     /// <summary>
     /// Base class constructor, initializes a new empty list of datastreams on the device.
     /// </summary>
-    protected GcDevice()
+    private protected GcDevice()
     {
         _dataStreamList = [];
     }
@@ -88,6 +125,7 @@ public abstract partial class GcDevice : IBufferProducer, IEnumerable<GcDataStre
     /// <param name="eventArgs">Event arguments containing image buffer.</param>
     protected virtual void OnNewBuffer(NewBufferEventArgs eventArgs)
     {
+        DispatchNewBuffer(eventArgs);
         NewBuffer?.Invoke(this, eventArgs);
     }
 
@@ -101,6 +139,7 @@ public abstract partial class GcDevice : IBufferProducer, IEnumerable<GcDataStre
     /// </summary>
     protected virtual void OnFailedBuffer()
     {
+        DispatchFailedBuffer();
         FailedBuffer?.Invoke(this, EventArgs.Empty);
     }
 
@@ -170,6 +209,13 @@ public abstract partial class GcDevice : IBufferProducer, IEnumerable<GcDataStre
         Closed?.Invoke(this, EventArgs.Empty);
     }
 
+    /// <summary>
+    /// When overridden in a derived class, performs post-close operations for the device.
+    /// </summary>
+    /// <remarks>Implementations should release device-specific resources and update closure-related
+    /// state.</remarks>
+    protected abstract void OnDeviceClosed();
+
     #endregion
 
     #region Public Methods
@@ -178,50 +224,115 @@ public abstract partial class GcDevice : IBufferProducer, IEnumerable<GcDataStre
     /// Opens a new or existing datastream on the device.
     /// </summary>
     /// <param name="dataStreamID">(Optional) Unique ID of the datastream.</param>
+    /// <param name="deliveryMode">(Optional) Delivery mode for the datastream.</param>
     /// <returns>Opened datastream.</returns>
-    public GcDataStream OpenDataStream(string dataStreamID = null)
+    public GcDataStream OpenDataStream(string dataStreamID = null, AcquisitionDeliveryMode deliveryMode = AcquisitionDeliveryMode.Synchronous)
     {
-        // If ID is empty then create a unique one using Guid.
-        if (string.IsNullOrEmpty(dataStreamID))
-            dataStreamID = Guid.NewGuid().ToString();
-        else
-            // else return datastream with ID if available in the list of datastreams.
-            if (_dataStreamList.TryGetValue(dataStreamID, out GcDataStream value))
-                return value;
+        lock (_dataStreamListLock)
+        {
+            ObjectDisposedException.ThrowIf(_isClosed, this);
 
-        // Create new datastream on the device, using unique ID.
-        var dataStream = new GcDataStream(this, dataStreamID);
+            // If ID is empty then create a unique one using Guid.
+            if (string.IsNullOrEmpty(dataStreamID))
+                dataStreamID = Guid.NewGuid().ToString();
+            else
+                // Else return an open datastream with the ID if available in the list.
+                if (_dataStreamList.TryGetValue(dataStreamID, out GcDataStream value))
+                {
+                    if (value.IsOpen)
+                        return value;
 
-        // Add new datastream to list of available datastreams.
-        _dataStreamList.Add(dataStreamID, dataStream);
+                    _dataStreamList.Remove(dataStreamID);
+                }
 
-        return dataStream;
+            // Create new datastream on the device, using unique ID.
+            var dataStream = new GcDataStream(bufferProducer: this, dataStreamID: dataStreamID, outputQueueCapacity: 4, deliveryMode: deliveryMode);
+
+            // Add new datastream to list of available datastreams.
+            _dataStreamList.Add(dataStreamID, dataStream);
+
+            return dataStream;
+        }
     }
 
     /// <summary>
     /// Close device by shutting down all opened datastreams.
     /// </summary>
-    public virtual void Close()
+    public void Close()
     {
-        // Close all open datastreams.
-        foreach (var dataStream in _dataStreamList.Values)
+        lock (_closeLock)
         {
-            if (dataStream.IsOpen)
+            if (_isClosed)
+                return;
+
+            _isClosed = true;
+            CloseCore();
+        }
+    }
+
+    private void CloseCore()
+    {
+        Exception closeException = null;
+
+        // Snapshot open datastreams outside of close loop lock.
+        GcDataStream[] dataStreams;
+        lock (_dataStreamListLock)
+            dataStreams = [.. _dataStreamList.Values];
+
+        // Stop acquisition and close streams before releasing device-specific resources.
+        foreach (var dataStream in dataStreams)
+        {
+            if (dataStream.IsOpen == false)
+                continue;
+
+            try
+            {
                 dataStream.Close();
+            }
+            catch (Exception ex)
+            {
+                closeException ??= ex;
+            }
         }
 
-        // Clear list of datastreams.
-        _dataStreamList?.Clear();
-
-        // Update device info.
-        if (DeviceInfo != null)
+        try
         {
-            DeviceInfo.IsOpen = false;
-            DeviceInfo.IsAccessible = true;
+            // Perform device-specific closure operations after streams have stopped.
+            OnDeviceClosed();
+        }
+        catch (Exception ex)
+        {
+            closeException ??= ex;
+        }
+        finally
+        {
+            // Clear list of datastreams.
+            lock (_dataStreamListLock)
+                _dataStreamList?.Clear();
+
+            lock (_acquisitionLock)
+                _activeDataStreamAcquisitions.Clear();
+
+            // Update device info.
+            if (DeviceInfo != null)
+            {
+                DeviceInfo.IsOpen = false;
+                DeviceInfo.IsAccessible = true;
+            }
+
+            // Raise event without allowing a subscriber to prevent cleanup or replace the original exception.
+            try
+            {
+                OnClosed();
+            }
+            catch (Exception ex)
+            {
+                closeException ??= ex;
+            }
         }
 
-        // Raise event.
-        OnClosed();
+        if (closeException != null)
+            ExceptionDispatchInfo.Capture(closeException).Throw();
     }
 
     /// <summary>
@@ -232,9 +343,12 @@ public abstract partial class GcDevice : IBufferProducer, IEnumerable<GcDataStre
     /// <exception cref="ArgumentOutOfRangeException"/>
     public string GetDataStreamID(uint index)
     {
-        return index < _dataStreamList.Count
-            ? _dataStreamList.ElementAt((int)index).Key
-            : throw new ArgumentOutOfRangeException($"Index {index} is out of range! Only {_dataStreamList.Count} datastreams are available.");
+        lock (_dataStreamListLock)
+        {
+            return index < _dataStreamList.Count
+                ? _dataStreamList.ElementAt((int)index).Key
+                : throw new ArgumentOutOfRangeException($"Index {index} is out of range! Only {_dataStreamList.Count} datastreams are available.");
+        }
     }
 
     /// <summary>
@@ -243,7 +357,8 @@ public abstract partial class GcDevice : IBufferProducer, IEnumerable<GcDataStre
     /// <returns>Number of datastreams.</returns>
     public uint GetNumDataStreams()
     {
-        return (uint)_dataStreamList.Count;
+        lock (_dataStreamListLock)
+            return (uint)_dataStreamList.Count;
     }
 
     /// <summary>
@@ -264,32 +379,198 @@ public abstract partial class GcDevice : IBufferProducer, IEnumerable<GcDataStre
     /// <returns><see langword="True"/> if fetch was successful, with the image in the <paramref name="buffer"/>.</returns>
     public bool FetchImage(out GcBuffer buffer, uint timeout = 1000)
     {
-        GcBuffer image = null;
+        // Open a temporary datastream for fetching a single image, using queued delivery mode.
+        var dataStream = OpenDataStream(deliveryMode: AcquisitionDeliveryMode.Synchronous);
+        try
+        {
+            dataStream.Start(1);
+            return dataStream.RetrieveBuffer(out buffer, (int)timeout);
+        }
+        finally
+        {
+            try
+            {
+                if (dataStream.IsStreaming)
+                    dataStream.Stop();
+            }
+            finally
+            {
+                if (dataStream.IsOpen)
+                    dataStream.Close();
+            }
+        }
+    }
 
-        // Use AutoResetEvent to wait for an image or timeout.
-        using var waitHandle = new AutoResetEvent(false);
+    #endregion
 
-        // Define event handler.
-        void OnNewBuffer(object sender, NewBufferEventArgs eventArgs) { image = eventArgs.Buffer; _ = waitHandle.Set(); }
+    #region Private Methods
 
-        // Register handler to new buffer event.
-        NewBuffer += OnNewBuffer;
+    /// <summary>
+    /// Dispatches a new buffer to registered sink(s).
+    /// </summary>
+    /// <param name="eventArgs">Event arguments containing stream ID and payload metadata.</param>
+    private void DispatchNewBuffer(NewBufferEventArgs eventArgs)
+    {
+        // Determine which sinks to dispatch to based on the stream ID in the event arguments.
+        Action<object, NewBufferEventArgs>[] sinks;
 
-        // Start acquisition in camera.
-        StartAcquisition();
+        lock (_dataStreamListLock)
+        {
+            // If a stream ID is provided, dispatch only to the sink registered for that stream ID (if any).
+            if (string.IsNullOrEmpty(eventArgs.StreamID) == false)
+            {
+                if (_bufferSinks.TryGetValue(eventArgs.StreamID, out var sink))
+                    sinks = [sink.OnNewBuffer]; // Dispatch to the sink registered for the provided stream ID.
+                else sinks = []; // Dispatch to no sinks if no sink is registered for the provided stream ID.
+            }
+            else sinks = [.. _bufferSinks.Values.Select(x => x.OnNewBuffer)]; // If no stream ID is provided, dispatch to all registered sinks.
+        }
 
-        // Wait for image or timeout.
-        bool result = waitHandle.WaitOne((int)timeout);
+        // Invoke the new-buffer callback for each sink.
+        foreach (var sink in sinks)
+            sink(this, eventArgs);
+    }
 
-        // Stop acquisition in camera.
-        StopAcquisition();
+    /// <summary>
+    /// Dispatches failed-buffer notification to all registered sinks.
+    /// </summary>
+    private void DispatchFailedBuffer()
+    {
+        Action<object, EventArgs>[] sinks;
 
-        // Unregister handler from new buffer event.
-        NewBuffer -= OnNewBuffer;
+        lock (_dataStreamListLock)
+            sinks = [.. _bufferSinks.Values.Select(x => x.OnFailedBuffer)]; // Get all registered failed-buffer callbacks from the dictionary.
 
-        buffer = image;
+        // Invoke the failed-buffer callback for each sink.
+        foreach (var sink in sinks)
+            sink(this, EventArgs.Empty);
+    }
 
-        return result;
+    /// <summary>
+    /// Removes a previously registered stream sink.
+    /// </summary>
+    /// <param name="dataStreamID">Datastream ID.</param>
+    private void UnregisterBufferSink(string dataStreamID)
+    {
+        if (string.IsNullOrEmpty(dataStreamID))
+            return;
+
+        lock (_dataStreamListLock)
+            _bufferSinks.Remove(dataStreamID); // Remove the sink associated with the provided stream ID from the dictionary.
+    }
+
+    #endregion
+
+    #region IBufferProducer
+
+    /// <inheritdoc/>
+    /// <exception cref="InvalidOperationException">The data stream is already being acquired, the maximum number of concurrent data streams has been reached, or the configured maximum is zero.</exception>
+    void IStreamCoordinator.StartStream(string dataStreamID)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(dataStreamID);
+
+        lock (_acquisitionLock)
+        {
+            // Check if datastream is already acquiring.
+            if (_activeDataStreamAcquisitions.Contains(dataStreamID))
+                throw new InvalidOperationException($"Datastream '{dataStreamID}' is already acquiring.");
+
+            // Check if maximum number of concurrent streams has been reached.
+            uint maxConcurrentStreams = MaxConcurrentStreams;
+            if (maxConcurrentStreams == 0)
+                throw new InvalidOperationException("MaxConcurrentStreams must be greater than zero.");
+            if ((uint)_activeDataStreamAcquisitions.Count >= maxConcurrentStreams)
+                throw new InvalidOperationException($"The device supports a maximum of {maxConcurrentStreams} concurrent datastream(s).");
+
+            // Add datastream ID to set of active acquisitions.
+            _activeDataStreamAcquisitions.Add(dataStreamID);
+
+            // If first datastream, start device acquisition.
+            if (_activeDataStreamAcquisitions.Count == 1)
+            {
+                try
+                {
+                    StartAcquisition(); // Start device acquisition.
+                }
+                catch
+                {
+                    _activeDataStreamAcquisitions.Remove(dataStreamID); // Roll back if starting acquisition fails.
+                    throw; // Rethrow exception to propagate error to caller.
+                }
+            }
+        }
+    }
+
+    void IStreamCoordinator.StopStream(string dataStreamID)
+    {
+        lock (_acquisitionLock)
+        {
+            // Check if the datastream is currently acquiring.
+            if (_activeDataStreamAcquisitions.Contains(dataStreamID) == false)
+                return;
+
+            // If there are multiple active datastream acquisitions, just remove the specified datastream ID from the set and return.
+            if (_activeDataStreamAcquisitions.Count > 1)
+            {
+                _activeDataStreamAcquisitions.Remove(dataStreamID);
+                return;
+            }
+
+            // If this is the last active datastream acquisition, remove stream from active set and stop device acquisition.
+            _activeDataStreamAcquisitions.Remove(dataStreamID);
+            StopAcquisition();
+        }
+    }
+
+    /// <summary>
+    /// Registers stream-bound callbacks for buffer delivery and failed-buffer notifications.
+    /// </summary>
+    /// <param name="dataStreamID">Unique datastream ID.</param>
+    /// <param name="onNewBuffer">Callback for new-buffer delivery for this stream.</param>
+    /// <param name="onFailedBuffer">Callback for failed-buffer notifications for this stream.</param>
+    /// <returns>Disposable registration handle.</returns>
+    IDisposable IBufferProducer.RegisterBufferSink(string dataStreamID, Action<object, NewBufferEventArgs> onNewBuffer, Action<object, EventArgs> onFailedBuffer)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(dataStreamID);
+        ArgumentNullException.ThrowIfNull(onNewBuffer);
+        ArgumentNullException.ThrowIfNull(onFailedBuffer);
+
+        lock (_dataStreamListLock)
+            _bufferSinks[dataStreamID] = (onNewBuffer, onFailedBuffer); // Register the provided callbacks for the specified datastream ID in the dictionary.
+
+        return new SinkRegistration(this, dataStreamID); // Return disposable registration handle for stream-bound sink subscription.
+    }
+
+    #endregion
+
+    #region Private Classes
+
+    /// <summary>
+    /// Disposable registration handle for stream-bound sink subscriptions.
+    /// </summary>
+    /// <param name="device">Device instance.</param>
+    /// <param name="dataStreamID">Datastream ID.</param>
+    private sealed class SinkRegistration(GcDevice device, string dataStreamID) : IDisposable
+    {
+        /// <summary>
+        /// Stores the GcDevice instance associated with this object.
+        /// </summary>
+        private GcDevice _device = device;
+
+        /// <summary>
+        /// Identifier for the datastream.
+        /// </summary>
+        private readonly string _dataStreamID = dataStreamID;
+
+        /// <summary>
+        /// Releases resources by unregistering the buffer sink from the current device.
+        /// </summary>
+        /// <remarks>Thread-safe and idempotent; subsequent calls have no effect after the buffer sink has
+        /// been unregistered.</remarks>
+        public void Dispose()
+        {
+            Interlocked.Exchange(ref _device, null)?.UnregisterBufferSink(_dataStreamID);
+        }
     }
 
     #endregion
@@ -392,7 +673,8 @@ public abstract partial class GcDevice : IBufferProducer, IEnumerable<GcDataStre
 
     public IEnumerator<GcDataStream> GetEnumerator()
     {
-        return _dataStreamList.Values.GetEnumerator();
+        lock (_dataStreamListLock)
+            return _dataStreamList.Values.ToList().GetEnumerator();
     }
 
     IEnumerator IEnumerable.GetEnumerator()

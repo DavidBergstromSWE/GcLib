@@ -48,7 +48,7 @@ public static partial class GenICamHelper
     /// Retrieves the pixel size corresponding to a specified <paramref name="pixelFormat"/>.
     /// </summary>
     /// <remarks>
-    /// The pixel size returned by this method reflects how many bits are needed to represent the pixel data (e.g. bit depth).
+    /// The pixel size returned by this method reflects how many bits are needed to represent the pixel data (e.g. bit depth or the number of gray levels that can be represented).
     /// To retrieve the number of bits needed to store the pixel data in memory, see <see cref="GetBitsPerPixel(PixelFormat)"/> and <see cref="GetBitsPerPixelPerChannel(PixelFormat)"/> methods.
     /// </remarks>
     /// <param name="pixelFormat">Pixel format, as defined in GenICam PFNC.</param>
@@ -71,6 +71,29 @@ public static partial class GenICamHelper
     {
         var pixelSize = GetPixelSize(pixelFormat);
         return (uint)Math.Pow(2, (int)pixelSize) - 1;
+    }
+
+    /// <summary>
+    /// Determines whether the pixel format is packed.
+    /// </summary>
+    /// <param name="pixelFormat">The pixel format to inspect.</param>
+    /// <returns>true if the pixel format is packed; otherwise, false.</returns>
+    public static bool IsPacked(PixelFormat pixelFormat)
+    {
+        // Packed pixel formats are indicated by the presence of the character 'p' in their string representation.
+        return pixelFormat.ToString().Contains('p');
+    }
+
+    /// <summary>
+    /// Determines whether a pixel format is planar.
+    /// </summary>
+    /// <remarks>A planar pixel format stores each color channel in a separate plane, such as [R1 R2 R3 ... G1 G2 G3 ... B1 B2 B3 ...].</remarks>
+    /// <param name="pixelFormat">The pixel format to evaluate.</param>
+    /// <returns><see langword="true"/> if the pixel format is planar; otherwise, <see langword="false"/>.</returns>
+    public static bool IsPlanar(PixelFormat pixelFormat)
+    {
+        // Planar pixel formats are indicated by the presence of the substring "Planar" in their string representation.
+        return pixelFormat.ToString().Contains("Planar", StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -186,7 +209,64 @@ public static partial class GenICamHelper
             default:
                 throw new NotSupportedException("Pixel format is not supported!");
         }
-#pragma warning restore IDE0066 // Convert switch statement to expression
+    }
+
+    /// <summary>
+    /// Determines whether the specified pixel format represents a color image.
+    /// </summary>
+    /// <param name="pixelFormat">The pixel format to evaluate.</param>
+    /// <returns><see langword="true"/> if the pixel format has more than one channel; otherwise, <see langword="false"/>.</returns>
+    public static bool IsColor(PixelFormat pixelFormat)
+    {
+        return GetNumChannels(pixelFormat) > 1;
+    }
+
+    /// <summary>
+    /// Gets the channel order (RGB or BGR) of a supported pixel format.
+    /// </summary>
+    /// <param name="pixelFormat">The pixel format to evaluate.</param>
+    /// <returns>The corresponding color order for the specified pixel format.</returns>
+    /// <exception cref="NotSupportedException">Thrown when the specified pixel format does not define a supported color order.</exception>
+    public static ColorOrder GetColorOrder(PixelFormat pixelFormat)
+    {
+        switch (pixelFormat)
+        {
+            case PixelFormat.RGB8:
+            case PixelFormat.RGB10:
+            case PixelFormat.RGB10p:
+            case PixelFormat.RGB10p32:
+            case PixelFormat.RGB12:
+            case PixelFormat.RGB12p:
+            case PixelFormat.RGB14:
+            case PixelFormat.RGB16:
+            case PixelFormat.RGB8_Planar:
+            case PixelFormat.RGB10_Planar:
+            case PixelFormat.RGB12_Planar:
+            case PixelFormat.RGB16_Planar:
+                return ColorOrder.RGB;
+            case PixelFormat.BGR8:
+            case PixelFormat.BGR10:
+            case PixelFormat.BGR10p:
+            case PixelFormat.BGR12:
+            case PixelFormat.BGR12p:
+            case PixelFormat.BGR14:
+            case PixelFormat.BGR16:
+                return ColorOrder.BGR;
+            case PixelFormat.RGBa8:
+            case PixelFormat.RGBa10:
+            case PixelFormat.RGBa12:
+            case PixelFormat.RGBa14:
+            case PixelFormat.RGBa16:
+                return ColorOrder.RGBa;
+            case PixelFormat.BGRa8:
+            case PixelFormat.BGRa10:
+            case PixelFormat.BGRa12:
+            case PixelFormat.BGRa14:
+            case PixelFormat.BGRa16:
+                return ColorOrder.BGRa;
+            default:
+                throw new NotSupportedException($"Pixel format {pixelFormat} does not have a defined color order!");
+        }
     }
 
     /// <summary>

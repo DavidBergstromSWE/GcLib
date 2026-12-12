@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using GcLib.Utilities.FileIO;
 using VmbNET;
 
 namespace GcLib;
@@ -8,7 +9,7 @@ namespace GcLib;
 /// <summary>
 /// Vendor-specific device class providing an interface to Allied Vision's Vimba X SDK.
 /// </summary>
-public sealed partial class VimbaCam : GcDevice, IDeviceEnumerator, IDeviceClassDescriptor
+public sealed partial class VimbaCam : GcDevice<VimbaCam>, IDeviceFactory<VimbaCam>
 {
     #region Fields
 
@@ -16,11 +17,6 @@ public sealed partial class VimbaCam : GcDevice, IDeviceEnumerator, IDeviceClass
     /// Provides access to camera operations through an <see cref="IOpenCamera"/> implementation.
     /// </summary>
     private readonly IOpenCamera _camera;
-
-    /// <summary>
-    /// The capacity of the buffer.
-    /// </summary>
-    private uint _bufferCapacity = 4;
 
     /// <summary>
     /// Stores the shared Vmb system instance.
@@ -57,41 +53,16 @@ public sealed partial class VimbaCam : GcDevice, IDeviceEnumerator, IDeviceClass
 
     #endregion
 
-    #region Properties
+    #region Protected methods
 
     /// <inheritdoc/>
-    public override uint PayloadSize => _camera.Stream.PayloadSize;
-
-    /// <inheritdoc/>
-    public override uint BufferCapacity
-    {
-        get => _bufferCapacity;
-        set
-        {
-            if (IsAcquiring)
-                throw new InvalidOperationException("Unable to change buffer capacity while acquiring!");
-
-            _bufferCapacity = Math.Max(value, 1);
-        }
-    }
-
-    /// <inheritdoc/>
-    public static GcDeviceClassInfo DeviceClassInfo { get; } = new("VmbNET", IVmbSystem.VmbCVersion, typeof(VimbaCam));
-
-    #endregion
-
-    #region Public methods
-
-    /// <inheritdoc/>
-    public override void Close()
+    protected override void OnDeviceClosed()
     {
         if (IsAcquiring)
             StopAcquisition();
 
         // Dispose unmanaged resources of the camera.
         _camera?.Dispose();
-
-        base.Close();
     }
 
     #endregion
@@ -119,22 +90,35 @@ public sealed partial class VimbaCam : GcDevice, IDeviceEnumerator, IDeviceClass
 
     #endregion
 
-    #region IDeviceEnumerator
+    #region IDeviceFactory
+
+    /// <inheritdoc/>
+    public static void Initialize()
+    {
+        // Initialize the Vmb system if it hasn't been initialized yet.
+        _vmbSystem = IVmbSystem.Startup();
+    }
+
+    /// <inheritdoc/>
+    public static GcDeviceClassInfo DeviceClassInfo { get; } = new("VmbNET", FileHelper.GetAssemblyFileVersion("VmbNET.dll"), typeof(VimbaCam));
 
     /// <inheritdoc/>
     public static List<GcDeviceInfo> EnumerateDevices()
     {
-        // Initialize the Vmb system if it hasn't been initialized yet.
-        _vmbSystem = IVmbSystem.Startup();
-
         // Enumerate all discovered cameras and return their device info.
         return [.. _vmbSystem.GetCameras().Select(GetDeviceInfo)];
     }
 
     /// <inheritdoc/>
-    public static void Dispose()
+    public static VimbaCam CreateDevice(GcDeviceInfo deviceInfo)
     {
-        // Dispose unmanaged resources of the API.
+        return new VimbaCam(deviceInfo.UniqueID);
+    }
+
+    /// <inheritdoc/>
+    public static void Release()
+    {
+        // Release unmanaged resources of the API.
         _vmbSystem?.Dispose();
         _vmbSystem?.Shutdown();
     }

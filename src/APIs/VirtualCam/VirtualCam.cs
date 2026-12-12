@@ -5,7 +5,7 @@ namespace GcLib;
 /// <summary>
 /// Virtual device class, for a software simulation of a physical camera.
 /// </summary>
-public sealed partial class VirtualCam : GcDevice, IDeviceEnumerator, IDeviceClassDescriptor
+public sealed partial class VirtualCam : GcDevice<VirtualCam>, IDeviceFactory<VirtualCam>
 {
     #region Fields
 
@@ -22,6 +22,11 @@ public sealed partial class VirtualCam : GcDevice, IDeviceEnumerator, IDeviceCla
     /// Time delay (in milliseconds) during connection to simulate hardware operations.
     /// </summary>
     public static int DeviceConnectionDelay { get; set; } = 0;
+
+    /// <summary>
+    /// Gets or sets the number of devices that will be discovered when <see cref="EnumerateDevices"/> is called.
+    /// </summary>
+    public static uint NumberOfAvailableDevices { get; set; } = 2;
 
     #endregion
 
@@ -40,9 +45,6 @@ public sealed partial class VirtualCam : GcDevice, IDeviceEnumerator, IDeviceCla
         // Initialize GenApi module.
         _genApi = new GenApi(this);
 
-        // Initialize properties.
-        BufferCapacity = 1;
-
         // Retrieve collection of camera parameters.
         Parameters = ImportParameters();
 
@@ -52,14 +54,12 @@ public sealed partial class VirtualCam : GcDevice, IDeviceEnumerator, IDeviceCla
 
     #endregion
 
-    #region Public methods
+    #region Protected methods
 
     /// <inheritdoc/>
-    public override void Close()
+    protected override void OnDeviceClosed()
     {
         _genApi?.Dispose();
-
-        base.Close();
     }
 
     #endregion
@@ -83,30 +83,39 @@ public sealed partial class VirtualCam : GcDevice, IDeviceEnumerator, IDeviceCla
 
     #endregion
 
-    #region IDeviceEnumerator
-
-    /// <summary>
-    /// Enumerates and returns a list of available devices of type <see cref="VirtualCam"/>.
-    /// </summary>
-    /// <returns>List of available devices.</returns>
-    public static List<GcDeviceInfo> EnumerateDevices()
-    {
-        // Create two available devices.
-        return [GetDeviceInfo("VirtualCam1"), GetDeviceInfo("VirtualCam2")];
-    }
+    #region IDeviceFactory
 
     /// <inheritdoc/>
-    public static void Dispose()
+    public static void Initialize()
     {
-        // No specific cleanup required for VirtualCam.
+        // No specific initialization required for VirtualCam.
     }
-
-    #endregion
-
-    #region IDeviceClassDescriptor
 
     /// <inheritdoc/>
     public static GcDeviceClassInfo DeviceClassInfo { get; } = new(nameof(VirtualCam), "1.0", typeof(VirtualCam));
+
+    /// <inheritdoc/>
+    public static List<GcDeviceInfo> EnumerateDevices()
+    {
+        // Create available devices.
+        var devices = new List<GcDeviceInfo>();
+        for (uint i = 1; i <= NumberOfAvailableDevices; i++)
+            devices.Add(GetDeviceInfo($"VirtualCam{i}"));
+
+        return devices;
+    }
+
+    /// <inheritdoc/>
+    public static VirtualCam CreateDevice(GcDeviceInfo deviceInfo)
+    {
+        return new VirtualCam(deviceInfo.UniqueID);
+    }
+
+    /// <inheritdoc/>
+    public static void Release()
+    {
+        // No specific cleanup required for VirtualCam.
+    }
 
     #endregion
 }
