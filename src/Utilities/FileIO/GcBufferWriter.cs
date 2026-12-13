@@ -19,7 +19,6 @@ public sealed class GcBufferWriter : IDisposable
 
     /// <summary>
     /// Provides a stream for a file, supporting both synchronous and asynchronous read and write operations.
-    /// TODO: Replace with interface?
     /// </summary>
     private readonly FileStream _fileStream;
 

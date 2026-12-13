@@ -52,7 +52,6 @@ public partial class PcoCam
         private nint _cameraHandle;
 
         // Input buffer pool related
-        // ToDo: Simplify interface to input buffer pool?
 
         /// <summary>
         /// Indices of buffers in input buffer pool.
@@ -69,7 +68,7 @@ public partial class PcoCam
         /// </summary>
         private nint[] _bufferEvent;
 
-        // thread related
+        // Thread related
 
         /// <summary>
         /// Image acquisition thread.

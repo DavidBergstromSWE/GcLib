@@ -50,7 +50,6 @@ public sealed class GcProcessingThread : IDisposable
     /// <summary>
     /// Ring buffer, containing buffers queued for processing.
     /// </summary>
-    /// ToDo: Use own implementation of circular buffer (in GcLib.Utilities.Collections namespace)?
     private readonly CircularBuffer<GcBuffer> _imageQueue;
 
     /// <summary>
