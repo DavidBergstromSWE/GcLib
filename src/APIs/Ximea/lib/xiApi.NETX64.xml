@@ -7065,6 +7065,18 @@
             By default -. Type	 String
             </summary>
         </member>
+        <member name="F:xiApi.NET.PRM.LENS_MODEL_NAME">
+            <summary>
+             Read lens model name from lens if available
+            By default -. Type	 String
+            </summary>
+        </member>
+        <member name="F:xiApi.NET.PRM.LENS_SERIAL_NUMBER">
+            <summary>
+             Read lens serial number from lens if available
+            By default -. Type	 String
+            </summary>
+        </member>
         <member name="F:xiApi.NET.PRM.DEVICE_NAME">
             <summary>
              Return device name
@@ -7271,7 +7283,13 @@
         </member>
         <member name="F:xiApi.NET.PRM.ACQ_TRANSPORT_BUFFER_SIZE">
             <summary>
-             Acquisition transport buffer size in bytes
+             Size of acquisition transport buffer in bytes. Multiple of transport buffers are used for one image.
+            By default -. Type	 Integer
+            </summary>
+        </member>
+        <member name="F:xiApi.NET.PRM.ACQ_TRANSPORT_BUFFER_COMMIT">
+            <summary>
+             Total number of buffers to be committed to transport layer. Increasing can enhance transport capacity. E.g. on USB
             By default -. Type	 Integer
             </summary>
         </member>
@@ -7284,12 +7302,6 @@
         <member name="F:xiApi.NET.PRM.BUFFERS_QUEUE_SIZE">
             <summary>
              Queue of field/frame buffers
-            By default -. Type	 Integer
-            </summary>
-        </member>
-        <member name="F:xiApi.NET.PRM.ACQ_TRANSPORT_BUFFER_COMMIT">
-            <summary>
-             Total number of buffers to be committed to transport layer. Increasing can enhance transport capacity. E.g. on USB
             By default -. Type	 Integer
             </summary>
         </member>

@@ -372,6 +372,7 @@ public sealed partial class XiCam
                 IMG_COLOR_FILTER_ARRAY.BAYER_BGGR => PixelFormat.BayerBG8,
                 IMG_COLOR_FILTER_ARRAY.BAYER_GRBG => PixelFormat.BayerGR8,
                 IMG_COLOR_FILTER_ARRAY.BAYER_GBRG => PixelFormat.BayerGB8,
+                IMG_COLOR_FILTER_ARRAY.NONE => PixelFormat.Mono8,
                 _ => PixelFormat.InvalidPixelFormat,
             },
             IMG_FORMAT.RAW16 => colorFilter switch
@@ -380,6 +381,7 @@ public sealed partial class XiCam
                 IMG_COLOR_FILTER_ARRAY.BAYER_BGGR => PixelFormat.BayerBG16,
                 IMG_COLOR_FILTER_ARRAY.BAYER_GRBG => PixelFormat.BayerGR16,
                 IMG_COLOR_FILTER_ARRAY.BAYER_GBRG => PixelFormat.BayerGB16,
+                IMG_COLOR_FILTER_ARRAY.NONE => PixelFormat.Mono16,
                 _ => PixelFormat.InvalidPixelFormat,
             },
             _ => PixelFormat.InvalidPixelFormat,
