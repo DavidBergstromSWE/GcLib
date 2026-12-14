@@ -1,10 +1,10 @@
-﻿using System;
+﻿using GcLib.Utilities.Imaging;
+using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Reflection;
 using System.Timers;
-using GcLib.Utilities.Imaging;
 
 namespace GcLib;
 

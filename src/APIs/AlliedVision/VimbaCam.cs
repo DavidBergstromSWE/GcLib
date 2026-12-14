@@ -1,7 +1,7 @@
+using GcLib.Utilities.FileIO;
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using GcLib.Utilities.FileIO;
 using VmbNET;
 
 namespace GcLib;

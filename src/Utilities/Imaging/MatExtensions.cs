@@ -1,10 +1,10 @@
-﻿using System;
-using System.Drawing;
-using System.Runtime.InteropServices;
-using Emgu.CV;
+﻿using Emgu.CV;
 using Emgu.CV.CvEnum;
 using Emgu.CV.Structure;
 using Emgu.CV.Util;
+using System;
+using System.Drawing;
+using System.Runtime.InteropServices;
 
 namespace GcLib.Utilities.Imaging;
 

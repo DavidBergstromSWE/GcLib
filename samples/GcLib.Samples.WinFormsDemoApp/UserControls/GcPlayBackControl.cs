@@ -1,9 +1,9 @@
-﻿using System;
-using System.Timers;
-using System.Windows.Forms;
-using GcLib;
+﻿using GcLib;
 using GcLib.Samples.WinFormsDemoApp.Properties;
 using GcLib.Utilities.FileIO;
+using System;
+using System.Timers;
+using System.Windows.Forms;
 
 namespace WinFormsDemoApp.UserControls;
 

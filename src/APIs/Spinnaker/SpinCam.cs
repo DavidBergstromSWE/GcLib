@@ -1,9 +1,9 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Timers;
-using GcLib.Utilities.FileIO;
+﻿using GcLib.Utilities.FileIO;
 using SpinnakerNET;
 using SpinnakerNET.GenApi;
+using System;
+using System.Collections.Generic;
+using System.Timers;
 
 namespace GcLib;
 

@@ -1,6 +1,6 @@
-﻿using System.Windows;
+﻿using GcLib;
+using System.Windows;
 using System.Windows.Controls;
-using GcLib;
 
 namespace WPFDemoApp.Utilities.Templates;
 

@@ -1,13 +1,13 @@
-﻿using System;
-using System.Collections.Generic;
-using System.IO;
-using System.Threading;
-using System.Threading.Tasks;
-using CommunityToolkit.Mvvm.ComponentModel;
+﻿using CommunityToolkit.Mvvm.ComponentModel;
 using GcLib;
 using GcLib.Utilities.FileIO;
 using GcLib.Utilities.Threading;
 using Serilog;
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Threading;
+using System.Threading.Tasks;
 using WPFDemoApp.Utilities.Services;
 
 namespace WPFDemoApp.Models;

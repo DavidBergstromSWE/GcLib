@@ -1,7 +1,7 @@
-﻿using System;
+﻿using Serilog.Events;
+using System;
 using System.Collections.Generic;
 using System.Linq;
-using Serilog.Events;
 
 namespace WPFDemoApp.Models;
 

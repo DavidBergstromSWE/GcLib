@@ -1,5 +1,5 @@
-﻿using System;
-using GcLib.Utilities.Numbers;
+﻿using GcLib.Utilities.Numbers;
+using System;
 
 namespace GcLib;
 

@@ -1,10 +1,10 @@
+using BenchmarkDotNet.Attributes;
+using GcLib.Utilities.Imaging;
 using System;
 using System.Buffers;
 using System.Runtime.InteropServices;
 using System.Threading.Channels;
 using System.Threading.Tasks;
-using BenchmarkDotNet.Attributes;
-using GcLib.Utilities.Imaging;
 
 namespace GcLib.Benchmarks;
 

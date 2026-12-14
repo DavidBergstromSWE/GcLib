@@ -1,5 +1,5 @@
-﻿using System.IO;
-using CommunityToolkit.Mvvm.Input;
+﻿using CommunityToolkit.Mvvm.Input;
+using System.IO;
 using WPFDemoApp.Utilities.Services;
 
 namespace WPFDemoApp.ViewModels;

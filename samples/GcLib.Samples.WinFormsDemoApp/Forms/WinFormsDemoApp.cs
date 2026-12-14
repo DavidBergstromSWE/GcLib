@@ -1,13 +1,13 @@
-﻿using System;
-using System.Threading.Tasks;
-using System.Windows.Forms;
-using Emgu.CV;
+﻿using Emgu.CV;
 using GcLib;
 using GcLib.Utilities.FileIO;
 using GcLib.Utilities.Threading;
 using Microsoft.Extensions.Logging;
 using Serilog;
 using Serilog.Extensions.Logging;
+using System;
+using System.Threading.Tasks;
+using System.Windows.Forms;
 
 namespace WinFormsDemoApp;
 

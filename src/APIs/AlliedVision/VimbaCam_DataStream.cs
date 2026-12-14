@@ -1,7 +1,7 @@
-using System;
-using System.Runtime.InteropServices;
 using GcLib.Utilities.Imaging;
 using Microsoft.Extensions.Logging;
+using System;
+using System.Runtime.InteropServices;
 using VmbNET;
 
 namespace GcLib;

@@ -1,8 +1,6 @@
-using System;
 using Emgu.CV;
-using Emgu.CV.Structure;
 using GcLib.Utilities.Imaging;
-using static System.Runtime.InteropServices.JavaScript.JSType;
+using System;
 
 namespace GcLib;
 

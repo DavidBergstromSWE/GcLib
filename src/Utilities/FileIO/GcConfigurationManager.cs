@@ -1,8 +1,8 @@
-﻿using System;
+﻿using GcLib.Utilities.Collections;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Xml;
-using GcLib.Utilities.Collections;
 
 namespace GcLib.Utilities.FileIO;
 

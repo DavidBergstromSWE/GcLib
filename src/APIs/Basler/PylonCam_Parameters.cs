@@ -1,9 +1,9 @@
+using Basler.Pylon;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Reflection;
-using Basler.Pylon;
 
 namespace GcLib;
 
@@ -31,7 +31,7 @@ public sealed partial class PylonCam
     /// <inheritdoc/>
     protected override GcEnumeration GetEnumeration(string parameterName)
     {
-        if (!Parameters.IsImplemented(parameterName) ||_camera.Parameters[(EnumName)parameterName] is not IEnumParameter p)
+        if (!Parameters.IsImplemented(parameterName) || _camera.Parameters[(EnumName)parameterName] is not IEnumParameter p)
             return null; // Return null if the feature is not found or not an enumeration feature.
 
         if (p.IsReadable == false)

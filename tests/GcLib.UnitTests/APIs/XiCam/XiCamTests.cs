@@ -36,7 +36,8 @@ public class XiCamTests
     [DataRow(IMG_FORMAT.RAW16, IMG_COLOR_FILTER_ARRAY.BAYER_BGGR, PixelFormat.BayerBG16)]
     [DataRow(IMG_FORMAT.RAW16, IMG_COLOR_FILTER_ARRAY.BAYER_GRBG, PixelFormat.BayerGR16)]
     [DataRow(IMG_FORMAT.RAW16, IMG_COLOR_FILTER_ARRAY.BAYER_GBRG, PixelFormat.BayerGB16)]
-    [DataRow(IMG_FORMAT.RAW8, IMG_COLOR_FILTER_ARRAY.NONE, PixelFormat.InvalidPixelFormat)]
+    [DataRow(IMG_FORMAT.RAW8, IMG_COLOR_FILTER_ARRAY.NONE, PixelFormat.Mono8)]
+    [DataRow(IMG_FORMAT.RAW16, IMG_COLOR_FILTER_ARRAY.NONE, PixelFormat.Mono16)]
     [DataRow(IMG_FORMAT.RAW16, IMG_COLOR_FILTER_ARRAY.CMYG, PixelFormat.InvalidPixelFormat)]
     public void GetPixelFormat_RawFormat_UsesColorFilter(int format, int filter, PixelFormat expected)
     {

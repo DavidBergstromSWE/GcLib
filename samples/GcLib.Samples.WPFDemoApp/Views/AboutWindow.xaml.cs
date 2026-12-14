@@ -1,8 +1,8 @@
-﻿using System;
+﻿using MahApps.Metro.Controls;
+using System;
 using System.Diagnostics;
 using System.Windows;
 using System.Windows.Navigation;
-using MahApps.Metro.Controls;
 
 namespace WPFDemoApp.Views;
 

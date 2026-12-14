@@ -1,7 +1,7 @@
-using System;
-using System.Threading;
 using Basler.Pylon;
 using Microsoft.Extensions.Logging;
+using System;
+using System.Threading;
 
 namespace GcLib;
 

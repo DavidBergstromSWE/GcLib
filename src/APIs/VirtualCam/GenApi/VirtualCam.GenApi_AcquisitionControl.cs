@@ -1,9 +1,9 @@
-﻿using System;
+﻿using Microsoft.Extensions.Logging;
+using System;
 using System.ComponentModel;
 using System.IO;
 using System.Linq;
 using System.Timers;
-using Microsoft.Extensions.Logging;
 
 namespace GcLib;
 

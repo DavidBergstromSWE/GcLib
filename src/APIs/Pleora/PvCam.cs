@@ -1,7 +1,7 @@
-﻿using System;
-using System.Collections.Generic;
-using GcLib.Utilities.FileIO;
+﻿using GcLib.Utilities.FileIO;
 using PvDotNet;
+using System;
+using System.Collections.Generic;
 
 namespace GcLib;
 

@@ -1,7 +1,7 @@
-﻿using System;
+﻿using Serilog;
+using System;
 using System.IO;
 using System.Text.Json;
-using Serilog;
 
 namespace WPFDemoApp.Utilities.Services;
 

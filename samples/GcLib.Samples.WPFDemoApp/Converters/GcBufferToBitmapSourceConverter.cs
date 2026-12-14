@@ -1,8 +1,8 @@
-﻿using System;
+﻿using GcLib;
+using System;
 using System.Globalization;
 using System.Windows.Data;
 using System.Windows.Media.Imaging;
-using GcLib;
 using WPFDemoApp.Utilities.Imaging;
 
 namespace WPFDemoApp.Converters;

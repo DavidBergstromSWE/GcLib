@@ -1,5 +1,5 @@
-﻿using System;
-using GcLib.Utilities.FileIO;
+﻿using GcLib.Utilities.FileIO;
+using System;
 
 namespace GcLib;
 

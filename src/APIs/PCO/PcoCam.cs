@@ -1,8 +1,8 @@
-﻿using System;
+﻿using GcLib.Utilities.FileIO;
+using PCO.SDK.NET;
+using System;
 using System.Collections.Generic;
 using System.Timers;
-using GcLib.Utilities.FileIO;
-using PCO.SDK.NET;
 
 namespace GcLib;
 

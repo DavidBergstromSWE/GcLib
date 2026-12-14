@@ -1,7 +1,7 @@
-﻿using System;
-using CommunityToolkit.Mvvm.Messaging;
+﻿using CommunityToolkit.Mvvm.Messaging;
 using Serilog.Core;
 using Serilog.Events;
+using System;
 using WPFDemoApp.Utilities.Messages;
 
 namespace WPFDemoApp.Utilities.Logging;

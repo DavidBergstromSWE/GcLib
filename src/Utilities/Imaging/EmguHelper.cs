@@ -1,7 +1,7 @@
-﻿using System;
-using Emgu.CV;
+﻿using Emgu.CV;
 using Emgu.CV.CvEnum;
 using GcLib.Utilities.Numbers;
+using System;
 
 namespace GcLib.Utilities.Imaging;
 

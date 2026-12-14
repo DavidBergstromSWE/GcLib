@@ -1,8 +1,8 @@
+using Basler.Pylon;
 using System;
 using System.IO;
 using System.Reflection;
 using System.Threading;
-using Basler.Pylon;
 
 namespace GcLib;
 
