@@ -25,7 +25,7 @@ system.UpdateDeviceList();
 var cameraList = system.GetDeviceList();
 
 // Open the first available device (will be an instance of a virtual camera simulator in this case).
-GcDevice camera = system.OpenDevice(cameraList[0]);
+var camera = system.OpenDevice(cameraList[0]);
 
 // Fetch a single image and save it to file (via Emgu.CV.Mat format). Image should be a grayscale image of a vertical ramp moving testpattern (320x240 pixels, 8-bit).
 camera.FetchImage(out GcBuffer image1);

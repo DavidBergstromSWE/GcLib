@@ -42,7 +42,7 @@ system.UpdateDeviceList();
 var cameraList = system.GetDeviceList();
 
 // Open the first available device.
-GcDevice camera = system.OpenDevice(cameraList[0]);
+var camera = system.OpenDevice(cameraList[0]);
 
 // Fetch a single image and save it to file (via Emgu.CV.Mat format).
 camera.FetchImage(out GcBuffer image1);
