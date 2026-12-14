@@ -72,6 +72,8 @@ GcLibrary.Close();
 - [Console app](samples/GcLib.Samples.ConsoleApp) — a minimal example of discovery, parameter access, and image acquisition.
 - [WinForms app](samples/GcLib.Samples.WinFormsDemoApp) — a lightweight graphical demo.
 - [WPF app](samples/GcLib.Samples.WPFDemoApp) — a more complete demo for discovering devices, changing parameters, viewing live streams, and basic recording and playback.
+  - The app accepts optional command-line arguments: `-c, --config <path>` loads a system configuration XML file at startup; `-d, --device <class>...` registers one or more device classes. If `-d` is omitted, all available device classes are used. The options can be combined.
+  - Example: --config "settings.xml" --device DeviceClass1 DeviceClass2.
 
 ![Screenshot of the GcLib WPF demo application](samples/GcLib.Samples.WPFDemoApp/Resources/Images/WFPDemoApp_screenshot.png)
 
