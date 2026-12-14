@@ -9,7 +9,7 @@ The following provider SDKs and versions are currently integrated in the reposit
 | Provider | SDK | Integrated version |
 | --- | --- | --- |
 | [Pleora](https://www.pleora.com/machine-vision-connectivity/ebus-sdk/) | eBUS SDK | 6.4 |
-| [Ximea](https://www.ximea.com/support/wiki/apis/xiAPINET) | xiAPI.NET | 4.33 |
+| [Ximea](https://www.ximea.com/support/wiki/apis/xiAPINET) | xiAPI.NET | 4.34 |
 | [Teledyne FLIR](https://www.teledynevisionsolutions.com/products/spinnaker-sdk/?model=Spinnaker%20SDK&vertical=machine%20vision&segment=iis) | Spinnaker SDK | 4.3 |
 | [IDS](https://en.ids-imaging.com/ids-peak.html) | IDS Peak | 2.0 |
 | [PCO](https://www.excelitas.com/product/pco-software-development-kits) | PCO SDK | 1.35 |
