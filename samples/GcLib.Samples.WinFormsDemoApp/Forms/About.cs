@@ -24,9 +24,11 @@ public partial class About : Form
         Text = $"{assemblyName}";
 
         // Text to be shown in window.
-        TitleLabel.Text = $"{assemblyName} v{version.Major}.{version.Minor}.{version.Build}";
+        // Build number is the number of days since 2000-01-01 (wildcard assembly version).
+        DateOnly buildDate = new DateOnly(2000, 1, 1).AddDays(version.Build);
+        TitleLabel.Text = $"{assemblyName} v{version.Major}.{version.Minor} (build {version.Build}, {buildDate:yyyy-MM-dd})";
         DescriptionLabel.Text = "Simple WinForms demo app for GcLib library.";
-        CopyrightLabel.Text = "Copyright " + Convert.ToChar(169) + " 2024";
+        CopyrightLabel.Text = "Copyright " + Convert.ToChar(169) + " " + buildDate.Year;
         CompanyLabel.Text = "MySimLabs";
         AuthorLabel.Text = "David Bergström";
         LinkLabel.Text = "david.bergstrom@mysimlabs.com";
