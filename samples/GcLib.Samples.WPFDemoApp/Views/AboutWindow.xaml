@@ -62,7 +62,7 @@
                     Margin="15 0 0 0">
             <TextBlock TextWrapping="Wrap" TextAlignment="Justify">
                 <Run Text="WPF demo application for" />
-                <Hyperlink NavigateUri="https://github.com/DavidBergstromSWE/GcLib" RequestNavigate="Hyperlink_RequestNavigate">
+                <Hyperlink NavigateUri="https://github.com/DavidBergstromSWE/GcLib" RequestNavigate="Hyperlink_RequestNavigate" FontWeight="Bold">
                     GcLib,
                 </Hyperlink>
                 <Run Text="a library for controlling settings and streaming of GenICam/GenTL-standardized cameras."/>
