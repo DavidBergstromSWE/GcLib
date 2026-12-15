@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -98,9 +99,16 @@ public class GcCommandTests
     {
         // Arrange
         bool actionWasInvoked = false;
+        using var actionStarted = new ManualResetEventSlim();
+        using var releaseAction = new ManualResetEventSlim();
         var gcCommand = new GcCommand(name: "TestCommand",
                                       category: "Test",
-                                      new Action(() => { Task.Delay(10, TestContext.CancellationToken).Wait(TestContext.CancellationToken); actionWasInvoked = true; }),
+                                      new Action(() =>
+                                      {
+                                          actionStarted.Set();
+                                          Assert.IsTrue(releaseAction.Wait(TimeSpan.FromSeconds(10), TestContext.CancellationToken));
+                                          actionWasInvoked = true;
+                                      }),
                                       isReadable: true,
                                       isWritable: true,
                                       visibility: GcVisibility.Beginner,
@@ -110,9 +118,11 @@ public class GcCommandTests
         Task task = Task.Run(gcCommand.Execute, TestContext.CancellationToken);
 
         // Assert
+        Assert.IsTrue(actionStarted.Wait(TimeSpan.FromSeconds(10), TestContext.CancellationToken));
         Assert.IsFalse(gcCommand.IsDone());
         Assert.IsFalse(actionWasInvoked);
 
+        releaseAction.Set();
         await task;
 
         // Assert

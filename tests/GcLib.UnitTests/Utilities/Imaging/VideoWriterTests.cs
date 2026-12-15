@@ -186,21 +186,25 @@ public class VideoWriterTests
     {
         // Arrange
         _writer.Start();
-        var timer = new System.Timers.Timer(1 / 30.0 * 1000) { AutoReset = true };
+        using var timer = new System.Timers.Timer(1 / 30.0 * 1000) { AutoReset = true };
+        var transferred = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var i = 0;
-        timer.Elapsed += (s, e) => { BufferTransferred.Invoke(this, new BufferTransferredEventArgs(GetBuffer(++i))); };
+        timer.Elapsed += (_, _) =>
+        {
+            BufferTransferred.Invoke(this, new BufferTransferredEventArgs(GetBuffer(++i)));
+            if (i >= numBuffers)
+                transferred.TrySetResult();
+        };
         timer.Start();
-        while (i < numBuffers) { }
-        timer.Stop();
 
         // Act
+        await transferred.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.CancellationToken);
+        timer.Stop();
         await _writer.StopAsync();
 
         // Assert
         Assert.IsLessThan(35, _writer.FPS);
         Assert.IsGreaterThan(25, _writer.FPS);
-
-        timer.Dispose();
     }
 
     [TestMethod]
