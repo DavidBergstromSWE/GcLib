@@ -166,7 +166,7 @@
                     </Slider>
                     <mah:NumericUpDown Margin="5 0 0 0" Padding="0"
                                        Value="{Binding Value, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                       ChangeValueOnTextChanged="False"
+                                       SyncTextWithValueWhileEditing="False"
                                        StringFormat="{Binding DisplayPrecision, Converter={StaticResource DisplayPrecisionToStringFormatConverter}}"
                                        Minimum="{Binding Min, Mode=OneWay}"
                                        Maximum="{Binding Max, Mode=OneWay}"
@@ -208,7 +208,7 @@
                     </Slider>
                     <mah:NumericUpDown Margin="5 0 0 0" Width="auto" Padding="0"
                                        Value="{Binding Value, StringFormat=F0, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                       ChangeValueOnTextChanged="False"
+                                       SyncTextWithValueWhileEditing="False"
                                        Minimum="{Binding Min, Mode=OneWay}" 
                                        Maximum="{Binding Max, Mode=OneWay}"
                                        Interval="{Binding Increment}" 
@@ -248,7 +248,7 @@
                     </Slider>
                     <mah:NumericUpDown Margin="5 0 0 0" Width="auto" Padding="0"
                                        Value="{Binding Value, StringFormat=F0, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                       ChangeValueOnTextChanged="False"
+                                       SyncTextWithValueWhileEditing="False"
                                        Minimum="{Binding Min, Mode=OneWay}"
                                        Maximum="{Binding Max, Mode=OneWay}"
                                        Interval="{Binding Increment}" 

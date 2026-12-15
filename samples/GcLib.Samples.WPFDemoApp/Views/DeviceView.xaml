@@ -37,7 +37,7 @@
         </Style>
         
         <!--Device settings button -->
-        <Style x:Key="DeviceSettingsButton" BasedOn="{StaticResource MahApps.Styles.Button.MetroSquare}" TargetType="Button">
+        <Style x:Key="DeviceSettingsButton" BasedOn="{StaticResource MahApps.Styles.Button.Square}" TargetType="Button">
             <Setter Property="ToolTip" Value="Open device settings"/>
             <Setter Property="Padding" Value="10 5"/>
             <Setter Property="Margin" Value="25"/>
