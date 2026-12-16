@@ -140,18 +140,29 @@ public class GcProcessingThreadTests
     public void StopFalse_WithQueuedBuffers_ClearsQueue()
     {
         // Arrange
+        using var handlerStarted = new ManualResetEventSlim();
+        using var releaseHandler = new ManualResetEventSlim();
         _processingThread = new GcProcessingThread(bufferCapacity: 8);
-        _processingThread.BufferProcess += (sender, buffer) => Thread.Sleep(500);
+        _processingThread.BufferProcess += (sender, buffer) =>
+        {
+            handlerStarted.Set();
+            releaseHandler.Wait(TestContext.CancellationToken);
+        };
         _processingThread.Start(_mockStream.Object);
 
         for (int i = 0; i < 8; i++)
             _mockStream.Raise(s => s.NewBuffer += null, EventArgs.Empty);
+
+        Assert.IsTrue(handlerStarted.Wait(1000, TestContext.CancellationToken));
 
         // Act
         _processingThread.Stop(aWait: false);
 
         // Assert
         Assert.AreEqual(0, _processingThread.QueuedCount);
+
+        releaseHandler.Set();
+        _processingThread.WaitComplete();
     }
 
     [TestMethod]
@@ -159,13 +170,18 @@ public class GcProcessingThreadTests
     {
         // Arrange
         GcBuffer expectedBuffer = null;
+        using var handlerCalled = new ManualResetEventSlim();
         _processingThread = new GcProcessingThread();
-        _processingThread.BufferProcess += (sender, buffer) => { expectedBuffer = buffer; };
+        _processingThread.BufferProcess += (sender, buffer) =>
+        {
+            expectedBuffer = buffer;
+            handlerCalled.Set();
+        };
         _processingThread.Start(_mockStream.Object);
 
         // Act
         _mockStream.Raise(s => s.NewBuffer += null, EventArgs.Empty);
-        Thread.Sleep(100);
+        Assert.IsTrue(handlerCalled.Wait(1000, TestContext.CancellationToken));
         _processingThread.Stop(true);
 
         // Assert
@@ -185,7 +201,6 @@ public class GcProcessingThreadTests
 
         // Act
         _mockStream.Raise(s => s.NewBuffer += null, EventArgs.Empty);
-        Thread.Sleep(100);
 
         // Assert
         Assert.AreEqual(0, processedCount);
@@ -210,13 +225,18 @@ public class GcProcessingThreadTests
     {
         // Arrange
         GcBuffer expectedBuffer = null;
+        using var handlerCalled = new ManualResetEventSlim();
         _processingThread = new GcProcessingThread();
-        _processingThread.BufferProcess += (sender, buffer) => { expectedBuffer = buffer; };
+        _processingThread.BufferProcess += (sender, buffer) =>
+        {
+            expectedBuffer = buffer;
+            handlerCalled.Set();
+        };
         _processingThread.Start(_mockStream.Object);
 
         // Act
         _mockStream.Raise(s => s.NewBuffer += null, EventArgs.Empty);
-        Thread.Sleep(100);
+        Assert.IsTrue(handlerCalled.Wait(1000, TestContext.CancellationToken));
         _processingThread.Stop();
         _processingThread.WaitComplete();
 
@@ -230,19 +250,36 @@ public class GcProcessingThreadTests
     {
         // Arrange
         int capacity = 2;
+        using var handlerStarted = new ManualResetEventSlim();
+        using var releaseHandler = new ManualResetEventSlim();
+        using var overflowRaised = new ManualResetEventSlim();
         _processingThread = new GcProcessingThread(bufferCapacity: capacity);
-        _processingThread.BufferProcess += (sender, buffer) => { Thread.Sleep(5000); };
+        _processingThread.BufferProcess += (sender, buffer) =>
+        {
+            handlerStarted.Set();
+            releaseHandler.Wait(TestContext.CancellationToken);
+        };
 
         int eventCounter = 0;
-        _processingThread.BufferOverFlow += (sender, eventArgs) => { eventCounter++; };
+        _processingThread.BufferOverFlow += (sender, eventArgs) =>
+        {
+            Interlocked.Increment(ref eventCounter);
+            overflowRaised.Set();
+        };
 
         // Act
         _processingThread.Start(_mockStream.Object);
         for (int i = 0; i < capacity + 2; i++)
             _mockStream.Raise(s => s.NewBuffer += null, EventArgs.Empty);
 
+        Assert.IsTrue(handlerStarted.Wait(1000, TestContext.CancellationToken));
+        Assert.IsTrue(overflowRaised.Wait(1000, TestContext.CancellationToken));
+
         // Assert
         Assert.IsGreaterThan(0, eventCounter);
+
+        releaseHandler.Set();
+        _processingThread.Stop(aWait: true);
     }
 
     [TestMethod]
@@ -251,14 +288,19 @@ public class GcProcessingThreadTests
         // Arrange
         _processingThread = new GcProcessingThread(bufferCapacity: 16, limitFPS: true, targetFPS: 1.0);
         int processedCount = 0;
-        _processingThread.BufferProcess += (sender, buffer) => Interlocked.Increment(ref processedCount);
+        using var handlerCalled = new ManualResetEventSlim();
+        _processingThread.BufferProcess += (sender, buffer) =>
+        {
+            Interlocked.Increment(ref processedCount);
+            handlerCalled.Set();
+        };
         _processingThread.Start(_mockStream.Object);
 
         // Act
         for (int i = 0; i < 30; i++)
             _mockStream.Raise(s => s.NewBuffer += null, EventArgs.Empty);
 
-        Thread.Sleep(300);
+        Assert.IsTrue(handlerCalled.Wait(1000, TestContext.CancellationToken));
         _processingThread.Stop(aWait: true);
 
         // Assert

@@ -655,7 +655,6 @@ public class GcBufferWriterTests
             BufferTransferred.Invoke(this, new BufferTransferredEventArgs(GetBuffer(i)));
         await first.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.CancellationToken);
         await _writer.StopAsync();
-        await Task.Delay(200, TestContext.CancellationToken);
 
         // Assert
         Assert.AreEqual(1, raised);

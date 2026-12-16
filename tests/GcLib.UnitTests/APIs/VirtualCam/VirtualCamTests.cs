@@ -562,10 +562,10 @@ public class VirtualCamTests
             // Act
             _device.StartAcquisition();
             _device.StopAcquisition();
-            await Task.Delay(400, CancellationToken.None);
+            var completedTask = await Task.WhenAny(disconnected.Task, Task.Delay(500, CancellationToken.None));
 
             // Assert
-            Assert.IsFalse(disconnected.Task.IsCompleted, "Failure event should not be emitted after acquisition has stopped.");
+            Assert.AreNotSame(disconnected.Task, completedTask, "Failure event was emitted after acquisition had stopped.");
         }
         finally
         {

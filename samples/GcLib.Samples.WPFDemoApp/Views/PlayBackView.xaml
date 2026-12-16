@@ -15,7 +15,7 @@
     <StackPanel Orientation="Horizontal">
 
         <!-- Exit button -->
-        <Button Style="{StaticResource MahApps.Styles.Button.MetroSquare}"
+        <Button Style="{StaticResource MahApps.Styles.Button.Square}"
                 Padding="13 5" 
                 Command="{Binding CloseSequenceCommand}"
                 ToolTip="Return to acquisition mode" ToolTipService.InitialShowDelay="500">

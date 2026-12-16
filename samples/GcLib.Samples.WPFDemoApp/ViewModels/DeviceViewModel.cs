@@ -565,14 +565,16 @@ internal sealed partial class DeviceViewModel : ObservableRecipient
         _dispatcherService.Invoke(_windowService.CloseWindow<ParameterDialogWindowViewModel>);
 
         // Show modal progress window while stopping acquisitions and disconnecting device (only show if process is long?).
-        IProgressController controller = await _windowService.ShowProgressDialogAsync(viewModel: this,
-                                                                                      title: "Device error!",
-                                                                                      message: "Connection problems detected...Please wait...",
-                                                                                      isCancelable: false,
-                                                                                      settings: MetroDialogHelper.GetProgressDialogSettings());
+        // Dialog operations must run on the UI thread, since this handler continues on thread-pool threads.
+        IProgressController controller = await _dispatcherService.Invoke(() => _windowService.ShowProgressDialogAsync(viewModel: this,
+                                                                                                                       title: "Device error!",
+                                                                                                                       message: "Connection problems detected...Please wait...",
+                                                                                                                       isCancelable: false,
+                                                                                                                       settings: MetroDialogHelper.GetProgressDialogSettings()));
 
         // Set progress bar to be indeterminate.
-        controller?.SetIndeterminate();
+        if (controller != null)
+            _dispatcherService.Invoke(controller.SetIndeterminate);
 
         // Stop active acquisitions.
         await _dispatcherService.Invoke(() => Messenger.Send<StopAcquisitionAsyncRequestMessage>().Response);
@@ -589,17 +591,17 @@ internal sealed partial class DeviceViewModel : ObservableRecipient
 
         // Close progress window.
         if (controller != null)
-            await controller.CloseAsync();
+            await _dispatcherService.Invoke(controller.CloseAsync);
 
         // Log error.
         Log.Error("Connection to device {DeviceName} (ID: {DeviceID}) was lost", deviceInfo.ModelName, deviceInfo.UniqueID);
 
         // Show dialog to user.
-        await _windowService.ShowMessageAsync(viewModel: this,
-                                              title: "Device error!",
-                                              message: $"Connection to device was lost!",
-                                              style: MessageDialogStyle.Affirmative,
-                                              settings: MetroDialogHelper.DefaultSettings);
+        await _dispatcherService.Invoke(() => _windowService.ShowMessageAsync(viewModel: this,
+                                                                              title: "Device error!",
+                                                                              message: $"Connection to device was lost!",
+                                                                              style: MessageDialogStyle.Affirmative,
+                                                                              settings: MetroDialogHelper.DefaultSettings));
     }
 
     /// <summary>

@@ -160,16 +160,19 @@ public sealed partial class VirtualCam
                         {
                             await System.Threading.Tasks.Task.Delay((int)AcquisitionTimeToFailure.Value);
 
+                            bool connectionLost;
                             lock (_acquisitionSync)
                             {
                                 if (_virtualCam.IsAcquiring == false)
                                     return;
 
-                                if (AcquisitionFailureEvent.IntValue == (int)AcquisitionFailureEventType.ConnectionLost)
-                                    _virtualCam.OnConnectionLost();
-                                else
-                                    _virtualCam.OnAcquisitionAborted(new AcquisitionAbortedEventArgs("Acquisition aborted due to hardware failure!"));
+                                connectionLost = AcquisitionFailureEvent.IntValue == (int)AcquisitionFailureEventType.ConnectionLost;
                             }
+
+                            if (connectionLost)
+                                _virtualCam.OnConnectionLost();
+                            else
+                                _virtualCam.OnAcquisitionAborted(new AcquisitionAbortedEventArgs("Acquisition aborted due to hardware failure!"));
                         });
                     }
                 });
