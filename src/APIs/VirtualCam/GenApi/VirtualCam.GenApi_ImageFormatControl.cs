@@ -1,6 +1,6 @@
-﻿using GcLib.Utilities.Imaging;
-using System;
+﻿using System;
 using System.ComponentModel;
+using GcLib.Utilities.Imaging;
 
 namespace GcLib;
 
@@ -43,7 +43,7 @@ public sealed partial class VirtualCam
         [Category("ImageFormatControl")]
         public GcInteger SensorWidth => _sensorWidth ??= new GcInteger(
             name: nameof(SensorWidth),
-            category: GetCategory(nameof(SensorWidth)),
+            category: GetCategory(),
             description: "Effective width of the sensor in pixels",
             value: 640,
             min: 640,
@@ -59,7 +59,7 @@ public sealed partial class VirtualCam
         [Category("ImageFormatControl")]
         public GcInteger SensorHeight => _sensorHeight ??= new GcInteger(
             name: nameof(SensorHeight),
-            category: GetCategory(nameof(SensorHeight)),
+            category: GetCategory(),
             description: "Effective height of the sensor in pixels",
             value: 480,
             min: 480,
@@ -75,7 +75,7 @@ public sealed partial class VirtualCam
         [Category("ImageFormatControl")]
         public GcInteger WidthMax => _widthMax ??= new GcInteger(
             name: nameof(WidthMax),
-            category: GetCategory(nameof(WidthMax)),
+            category: GetCategory(),
             description: "Maximum width of the image (in pixels)",
             value: SensorWidth.Value,
             min: 80,
@@ -92,7 +92,7 @@ public sealed partial class VirtualCam
         [Category("ImageFormatControl")]
         public GcInteger HeightMax => _heightMax ??= new GcInteger(
             name: nameof(HeightMax),
-            category: GetCategory(nameof(HeightMax)),
+            category: GetCategory(),
             description: "Maximum height of the image (in pixels)",
             value: SensorHeight.Value,
             min: 60,
@@ -108,12 +108,12 @@ public sealed partial class VirtualCam
         /// Width of the image provided by the device (in pixels). 
         /// </summary>
         [Category("ImageFormatControl")]
-        [DefaultValue(320)]
+        [DefaultValue(640)]
         public GcInteger Width => _width ??= new GcInteger(
             name: nameof(Width),
-            category: GetCategory(nameof(Width)),
+            category: GetCategory(),
             description: "Width of the image provided by the device (in pixels)",
-            value: 640,
+            value: (int)GetDefaultValue(),
             min: WidthMax.Min,
             max: WidthMax.Value,
             increment: WidthMax.Increment,
@@ -126,12 +126,12 @@ public sealed partial class VirtualCam
         /// Height of the image provided by the device (in pixels). 
         /// </summary>
         [Category("ImageFormatControl")]
-        [DefaultValue(240)]
+        [DefaultValue(480)]
         public GcInteger Height => _height ??= new GcInteger(
             name: nameof(Height),
-            category: GetCategory(nameof(Height)),
+            category: GetCategory(),
             description: "Height of the image provided by the device (in pixels)",
-            value: 480,
+            value: (int)GetDefaultValue(),
             min: HeightMax.Min,
             max: HeightMax.Value,
             increment: HeightMax.Increment,
@@ -147,9 +147,9 @@ public sealed partial class VirtualCam
         [DefaultValue(0)]
         public GcInteger OffsetX => _offsetX ??= new GcInteger(
             name: nameof(OffsetX),
-            category: GetCategory(nameof(OffsetX)),
+            category: GetCategory(),
             description: "Horizontal offset from the origin to the region of interest (in pixels)",
-            value: 0,
+            value: (int)GetDefaultValue(),
             min: 0,
             max: WidthMax - Width,
             increment: Width.Increment,
@@ -164,9 +164,9 @@ public sealed partial class VirtualCam
         [DefaultValue(0)]
         public GcInteger OffsetY => _offsetY ??= new GcInteger(
             name: nameof(OffsetY),
-            category: GetCategory(nameof(OffsetY)),
+            category: GetCategory(),
             description: "Vertical offset from the origin to the region of interest (in pixels)",
-            value: 0,
+            value: (int)GetDefaultValue(),
             min: 0,
             max: HeightMax - Height,
             increment: Height.Increment,
@@ -181,9 +181,9 @@ public sealed partial class VirtualCam
         [DefaultValue(1)]
         public GcInteger BinningHorizontal => _binningHorizontal ??= new GcInteger(
             name: nameof(BinningHorizontal),
-            category: GetCategory(nameof(BinningHorizontal)),
+            category: GetCategory(),
             description: "Number of horizontal photo-sensitive cells to combine together",
-            value: 1,
+            value: (int)GetDefaultValue(),
             min: 1,
             max: 4,
             increment: 0,
@@ -200,9 +200,9 @@ public sealed partial class VirtualCam
         [DefaultValue(1)]
         public GcInteger BinningVertical => _binningVertical ??= new GcInteger(
             name: nameof(BinningVertical),
-            category: GetCategory(nameof(BinningVertical)),
+            category: GetCategory(),
             description: "Number of vertical photo-sensitive cells to combine together",
-            value: 1,
+            value: (int)GetDefaultValue(),
             min: 1,
             max: 4,
             increment: 0,
@@ -219,9 +219,9 @@ public sealed partial class VirtualCam
         [DefaultValue(false)]
         public GcBoolean ReverseX => _reverseX ??= new GcBoolean(
             name: nameof(ReverseX),
-            category: GetCategory(nameof(ReverseX)),
+            category: GetCategory(),
             description: "Flips the image sent by the device horizontally",
-            value: false,
+            value: (bool)GetDefaultValue(),
             visibility: GcVisibility.Expert);
 
         /// <summary>
@@ -231,9 +231,9 @@ public sealed partial class VirtualCam
         [DefaultValue(false)]
         public GcBoolean ReverseY => _reverseY ??= new GcBoolean(
             name: nameof(ReverseY),
-            category: GetCategory(nameof(ReverseY)),
+            category: GetCategory(),
             description: "Flips the image sent by the device vertically",
-            value: false,
+            value: (bool)GetDefaultValue(),
             visibility: GcVisibility.Expert);
 
         /// <summary>
@@ -243,9 +243,9 @@ public sealed partial class VirtualCam
         [DefaultValue(GcLib.PixelFormat.Mono8)]
         public GcEnumeration PixelFormat => _pixelFormat ??= new GcEnumeration(
             name: nameof(PixelFormat),
-            category: GetCategory(nameof(PixelFormat)),
+            category: GetCategory(),
             description: "Format of the pixels provided by the device",
-            enumEntry: GcLib.PixelFormat.Mono8,
+            enumEntry: (PixelFormat)GetDefaultValue(),
             enumArray: [GcLib.PixelFormat.Mono8, GcLib.PixelFormat.Mono10, GcLib.PixelFormat.Mono12, GcLib.PixelFormat.Mono14, GcLib.PixelFormat.Mono16,
                         GcLib.PixelFormat.RGB8, GcLib.PixelFormat.RGB10, GcLib.PixelFormat.RGB12, GcLib.PixelFormat.RGB14, GcLib.PixelFormat.RGB16,
                         GcLib.PixelFormat.BGR8, GcLib.PixelFormat.BGR10, GcLib.PixelFormat.BGR12, GcLib.PixelFormat.BGR14, GcLib.PixelFormat.BGR16],
@@ -257,10 +257,9 @@ public sealed partial class VirtualCam
         /// Total size in bits of a pixel of the image.
         /// </summary>
         [Category("ImageFormatControl")]
-        [DefaultValue(GcLib.PixelSize.Bpp8)]
         public GcEnumeration PixelSize => _pixelSize ??= new GcEnumeration(
             name: nameof(PixelSize),
-            category: GetCategory(nameof(PixelSize)),
+            category: GetCategory(),
             description: "Total size in bits of a pixel of the image",
             enumEntry: GenICamHelper.GetPixelSize((PixelFormat)PixelFormat.IntValue),
             enumArray: [GcLib.PixelSize.Bpp8, GcLib.PixelSize.Bpp10, GcLib.PixelSize.Bpp12, GcLib.PixelSize.Bpp14, GcLib.PixelSize.Bpp16],
@@ -275,9 +274,9 @@ public sealed partial class VirtualCam
         [DefaultValue(GcLib.TestPattern.GrayVerticalRampMoving)]
         public GcEnumeration TestPattern => _testPattern ??= new GcEnumeration(
             name: nameof(TestPattern),
-            category: GetCategory(nameof(TestPattern)),
+            category: GetCategory(),
             description: "Selects the type of test pattern that is generated by the device as image source",
-            enumEntry: GcLib.TestPattern.GrayVerticalRampMoving,
+            enumEntry: (TestPattern)GetDefaultValue(),
             enumArray: [GcLib.TestPattern.Black, GcLib.TestPattern.White, GcLib.TestPattern.GrayVerticalRamp, GcLib.TestPattern.GrayVerticalRampMoving, GcLib.TestPattern.GrayHorizontalRamp, GcLib.TestPattern.GrayHorizontalRampMoving, GcLib.TestPattern.VerticalLineMoving, GcLib.TestPattern.HorizontalLineMoving, GcLib.TestPattern.FrameCounter, GcLib.TestPattern.ImageDirectory, GcLib.TestPattern.WhiteNoise]);
 
         /// <summary>
@@ -287,8 +286,8 @@ public sealed partial class VirtualCam
         [DefaultValue("")]
         public GcString ImageDirectory => _imageDirectory ??= new GcString(
             name: nameof(ImageDirectory),
-            category: GetCategory(nameof(ImageDirectory)),
-            value: "",
+            category: GetCategory(),
+            value: (string)GetDefaultValue(),
             maxLength: 260,
             description: $"Specifies folder to acquire images from when {nameof(TestPattern)} is {nameof(GcLib.TestPattern.ImageDirectory)}");
 
@@ -302,7 +301,7 @@ public sealed partial class VirtualCam
         [Category("TransportLayerControl")]
         public GcInteger PayloadSize => _payloadSize ??= new GcInteger(
             name: nameof(PayloadSize),
-            category: GetCategory(nameof(PayloadSize)),
+            category: GetCategory(),
             description: "Size of the image payload in bytes",
             value: Width.Value * Height.Value * GenICamHelper.GetBitsPerPixel((PixelFormat)PixelFormat.IntValue) / 8,
             min: 0,

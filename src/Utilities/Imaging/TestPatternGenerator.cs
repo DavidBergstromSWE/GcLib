@@ -1,8 +1,8 @@
-﻿using GcLib.Utilities.Numbers;
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Numerics;
+using GcLib.Utilities.Numbers;
 
 namespace GcLib.Utilities.Imaging;
 

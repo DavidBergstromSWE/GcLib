@@ -1,7 +1,7 @@
-﻿using CommunityToolkit.Mvvm.ComponentModel;
-using Serilog.Events;
-using System;
+﻿using System;
 using System.Collections.ObjectModel;
+using CommunityToolkit.Mvvm.ComponentModel;
+using Serilog.Events;
 using WPFDemoApp.Models;
 
 namespace WPFDemoApp.ViewModels;

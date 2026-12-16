@@ -1,7 +1,7 @@
-﻿using MahApps.Metro.Controls.Dialogs;
-using System;
+﻿using System;
 using System.Threading.Tasks;
 using System.Windows.Media;
+using MahApps.Metro.Controls.Dialogs;
 
 namespace WPFDemoApp.Utilities.Services;
 

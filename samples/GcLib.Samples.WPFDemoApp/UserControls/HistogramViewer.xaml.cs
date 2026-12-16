@@ -1,5 +1,4 @@
-﻿using ScottPlot;
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Linq;
@@ -8,6 +7,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Threading;
+using ScottPlot;
 using WPFDemoApp.Models;
 using WPFDemoApp.Utilities.Imaging;
 

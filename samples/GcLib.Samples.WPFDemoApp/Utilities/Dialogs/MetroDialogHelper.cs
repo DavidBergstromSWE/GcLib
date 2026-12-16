@@ -1,5 +1,5 @@
-﻿using MahApps.Metro.Controls.Dialogs;
-using System.Threading;
+﻿using System.Threading;
+using MahApps.Metro.Controls.Dialogs;
 
 namespace WPFDemoApp.Utilities.Dialogs;
 

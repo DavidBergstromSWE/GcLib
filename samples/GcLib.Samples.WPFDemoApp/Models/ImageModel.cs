@@ -1,11 +1,4 @@
-﻿using CommunityToolkit.Mvvm.ComponentModel;
-using Emgu.CV;
-using Emgu.CV.CvEnum;
-using GcLib;
-using GcLib.Utilities.Imaging;
-using GcLib.Utilities.Threading;
-using Serilog;
-using System;
+﻿using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Threading;
@@ -13,6 +6,13 @@ using System.Threading.Tasks;
 using System.Xml;
 using System.Xml.Schema;
 using System.Xml.Serialization;
+using CommunityToolkit.Mvvm.ComponentModel;
+using Emgu.CV;
+using Emgu.CV.CvEnum;
+using GcLib;
+using GcLib.Utilities.Imaging;
+using GcLib.Utilities.Threading;
+using Serilog;
 
 namespace WPFDemoApp.Models;
 

@@ -1,5 +1,5 @@
-﻿using CommunityToolkit.Mvvm.Messaging.Messages;
-using System.Threading.Tasks;
+﻿using System.Threading.Tasks;
+using CommunityToolkit.Mvvm.Messaging.Messages;
 
 namespace WPFDemoApp.Utilities.Messages;
 

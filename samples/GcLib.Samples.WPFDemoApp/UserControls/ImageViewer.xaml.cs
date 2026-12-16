@@ -1,9 +1,4 @@
-﻿using CommunityToolkit.Mvvm.Input;
-using Cyotek.Collections.Generic;
-using GcLib;
-using GcLib.Utilities;
-using Microsoft.Win32;
-using System;
+﻿using System;
 using System.ComponentModel;
 using System.IO;
 using System.Linq;
@@ -13,6 +8,11 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using CommunityToolkit.Mvvm.Input;
+using Cyotek.Collections.Generic;
+using GcLib;
+using GcLib.Utilities;
+using Microsoft.Win32;
 
 namespace WPFDemoApp.UserControls;
 

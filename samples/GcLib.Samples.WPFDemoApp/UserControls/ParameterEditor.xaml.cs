@@ -1,7 +1,4 @@
-﻿using CommunityToolkit.Mvvm.Input;
-using GcLib;
-using GcLib.Utilities.Collections;
-using System;
+﻿using System;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Linq;
@@ -11,6 +8,9 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
+using CommunityToolkit.Mvvm.Input;
+using GcLib;
+using GcLib.Utilities.Collections;
 
 namespace WPFDemoApp.UserControls;
 

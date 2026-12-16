@@ -1,8 +1,8 @@
-﻿using GcLib.Utilities.FileIO;
-using Microsoft.Extensions.Logging;
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Timers;
+using GcLib.Utilities.FileIO;
+using Microsoft.Extensions.Logging;
 using xiApi.NET;
 
 namespace GcLib;

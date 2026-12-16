@@ -1,6 +1,6 @@
-﻿using MahApps.Metro.Controls;
+﻿using System.Windows;
+using MahApps.Metro.Controls;
 using Serilog;
-using System.Windows;
 
 namespace WPFDemoApp.Views;
 

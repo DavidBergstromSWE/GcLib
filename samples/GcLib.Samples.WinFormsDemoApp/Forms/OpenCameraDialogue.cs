@@ -1,8 +1,8 @@
-﻿using GcLib;
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Timers;
 using System.Windows.Forms;
+using GcLib;
 
 namespace WinFormsDemoApp;
 

@@ -1,9 +1,9 @@
-﻿using Microsoft.Extensions.Logging;
-using System;
+﻿using System;
 using System.ComponentModel;
 using System.IO;
 using System.Linq;
 using System.Timers;
+using Microsoft.Extensions.Logging;
 
 namespace GcLib;
 
@@ -52,9 +52,9 @@ public sealed partial class VirtualCam
         [DefaultValue(GcLib.AcquisitionMode.Continuous)]
         public GcEnumeration AcquisitionMode => _acquisitionMode ??= new GcEnumeration(
             name: nameof(AcquisitionMode),
-            category: GetCategory(nameof(AcquisitionMode)),
+            category: GetCategory(),
             description: "Sets the acquisition mode of the device",
-            enumEntry: GcLib.AcquisitionMode.Continuous,
+            enumEntry: (AcquisitionMode)GetDefaultValue(),
             enumType: typeof(AcquisitionMode));
 
         /// <summary>
@@ -64,9 +64,9 @@ public sealed partial class VirtualCam
         [DefaultValue(10)]
         public GcInteger AcquisitionFrameCount => _acquisitionFrameCount ??= new GcInteger(
             name: nameof(AcquisitionFrameCount),
-            category: GetCategory(nameof(AcquisitionFrameCount)),
+            category: GetCategory(),
             description: $"Number of frames to acquire when {nameof(AcquisitionMode)} is set to {nameof(GcLib.AcquisitionMode.MultiFrame)}",
-            value: 10,
+            value: (int)GetDefaultValue(),
             min: 1,
             max: 30,
             increment: 1,
@@ -77,12 +77,12 @@ public sealed partial class VirtualCam
         /// Upper limit for acquisition rate at which frames are captured.
         /// </summary>
         [Category("AcquisitionControl")]
-        [DefaultValue(30)]
+        [DefaultValue(30.0)]
         public GcFloat AcquisitionFrameRate => _acquisitionFrameRate ??= new GcFloat(
             name: nameof(AcquisitionFrameRate),
-            category: GetCategory(nameof(AcquisitionFrameRate)),
+            category: GetCategory(),
             description: "Controls the acquisition rate (in Hertz) at which the frames are captured",
-            value: 30,
+            value: (double)GetDefaultValue(),
             min: 1,
             max: 60,
             increment: 0.1,
@@ -114,7 +114,7 @@ public sealed partial class VirtualCam
         {
             get => new(
                 name: "AcquisitionStart",
-                category: "AcquisitionControl",
+                category: GetCategory(),
                 description: "Starts acquisition on the device",
                 method: () =>
                 {
@@ -183,7 +183,7 @@ public sealed partial class VirtualCam
         {
             get => new(
                 name: "AcquisitionStop",
-                category: "AcquisitionControl",
+                category: GetCategory(),
                 description: "Stops acquisition on the device",
                 method: () =>
                 {

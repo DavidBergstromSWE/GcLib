@@ -1,6 +1,6 @@
+using System;
 using Emgu.CV;
 using GcLib.Utilities.Imaging;
-using System;
 
 namespace GcLib;
 

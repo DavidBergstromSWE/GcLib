@@ -1,5 +1,5 @@
-﻿using MahApps.Metro.Controls;
-using System.Windows;
+﻿using System.Windows;
+using MahApps.Metro.Controls;
 
 namespace WPFDemoApp.Views;
 

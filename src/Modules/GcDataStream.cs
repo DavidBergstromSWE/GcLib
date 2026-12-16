@@ -1,11 +1,11 @@
-﻿using Cyotek.Collections.Generic;
-using GcLib.Utilities;
-using GcLib.Utilities.Numbers;
-using Microsoft.Extensions.Logging;
-using System;
+﻿using System;
 using System.Threading;
 using System.Threading.Channels;
 using System.Threading.Tasks;
+using Cyotek.Collections.Generic;
+using GcLib.Utilities;
+using GcLib.Utilities.Numbers;
+using Microsoft.Extensions.Logging;
 
 namespace GcLib;
 

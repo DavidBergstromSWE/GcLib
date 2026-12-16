@@ -1,7 +1,4 @@
-﻿using Cyotek.Collections.Generic;
-using GcLib.Utilities.Imaging;
-using Microsoft.Extensions.Logging;
-using System;
+﻿using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Drawing;
@@ -9,6 +6,9 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using Cyotek.Collections.Generic;
+using GcLib.Utilities.Imaging;
+using Microsoft.Extensions.Logging;
 using LogLevel = Microsoft.Extensions.Logging.LogLevel;
 
 namespace GcLib.Utilities.FileIO;

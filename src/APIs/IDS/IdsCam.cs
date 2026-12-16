@@ -1,9 +1,9 @@
-﻿using GcLib.Utilities.FileIO;
-using IDSImaging.Peak.API;
-using IDSImaging.Peak.API.Core;
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Timers;
+using GcLib.Utilities.FileIO;
+using IDSImaging.Peak.API;
+using IDSImaging.Peak.API.Core;
 
 namespace GcLib;
 

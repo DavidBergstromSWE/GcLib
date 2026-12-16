@@ -1,7 +1,7 @@
-﻿using Cyotek.Collections.Generic;
-using Microsoft.Extensions.Logging;
-using System;
+﻿using System;
 using System.Threading;
+using Cyotek.Collections.Generic;
+using Microsoft.Extensions.Logging;
 
 namespace GcLib.Utilities.Threading;
 

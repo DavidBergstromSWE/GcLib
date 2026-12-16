@@ -1,9 +1,9 @@
-﻿using CommunityToolkit.Mvvm.ComponentModel;
+﻿using System.Linq;
+using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Messaging;
 using CommunityToolkit.Mvvm.Messaging.Messages;
 using GcLib;
 using GcLib.Utilities.Imaging;
-using System.Linq;
 using WPFDemoApp.Models;
 using WPFDemoApp.UserControls;
 using WPFDemoApp.Utilities.Messages;

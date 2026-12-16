@@ -1,8 +1,8 @@
-﻿using CommunityToolkit.Mvvm.Messaging;
+﻿using System;
+using CommunityToolkit.Mvvm.Messaging;
 using Serilog;
 using Serilog.Configuration;
 using Serilog.Events;
-using System;
 using WPFDemoApp.Models;
 using WPFDemoApp.Utilities.Messages;
 

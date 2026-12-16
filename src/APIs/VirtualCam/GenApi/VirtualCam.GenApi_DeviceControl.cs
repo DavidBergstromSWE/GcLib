@@ -1,6 +1,7 @@
 ﻿using System;
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Globalization;
 using System.Linq;
 
 namespace GcLib;
@@ -32,7 +33,7 @@ public sealed partial class VirtualCam
         [Category("DeviceControl")]
         public GcString DeviceVendorName => _deviceVendorName ??= new GcString(
             name: nameof(DeviceVendorName),
-            category: GetCategory(nameof(DeviceVendorName)),
+            category: GetCategory(),
             value: _virtualCam.DeviceInfo.VendorName,
             description: "Name of the manufacturer of the device",
             maxLength: 20,
@@ -44,7 +45,7 @@ public sealed partial class VirtualCam
         [Category("DeviceControl")]
         public GcString DeviceModelName => _deviceModelName ??= new GcString(
             name: nameof(DeviceModelName),
-            category: GetCategory(nameof(DeviceModelName)),
+            category: GetCategory(),
             value: _virtualCam.DeviceInfo.ModelName,
             description: "Model of the device",
             maxLength: 20,
@@ -56,7 +57,7 @@ public sealed partial class VirtualCam
         [Category("DeviceControl")]
         public GcString DeviceSerialNumber => _deviceSerialNumber ??= new GcString(
             name: nameof(DeviceSerialNumber),
-            category: GetCategory(nameof(DeviceSerialNumber)),
+            category: GetCategory(),
             value: _virtualCam.DeviceInfo.SerialNumber,
             description: "Device's serial number",
             maxLength: 20,
@@ -70,8 +71,8 @@ public sealed partial class VirtualCam
         [DefaultValue("CameraSimulator")]
         public GcString DeviceUserID => _deviceUserID ??= new GcString(
             name: nameof(DeviceUserID),
-            category: GetCategory(nameof(DeviceUserID)),
-            value: "CameraSimulator",
+            category: GetCategory(),
+            value: (string)GetDefaultValue(),
             description: "User-programmable device identifier",
             maxLength: 20);
 
@@ -82,9 +83,9 @@ public sealed partial class VirtualCam
         [DefaultValue(GcLib.DeviceTemperatureSelector.DeviceSpecific)]
         public GcEnumeration DeviceTemperatureSelector => _deviceTemperatureSelector ??= new GcEnumeration(
             name: nameof(DeviceTemperatureSelector),
-            category: GetCategory(nameof(DeviceTemperatureSelector)),
+            category: GetCategory(),
             description: "Selects the location within the device, where the temperature will be measured",
-            enumEntry: GcLib.DeviceTemperatureSelector.DeviceSpecific,
+            enumEntry: (DeviceTemperatureSelector)GetDefaultValue(),
             enumType: typeof(DeviceTemperatureSelector),
             visibility: GcVisibility.Expert,
             isSelector: true,
@@ -97,9 +98,9 @@ public sealed partial class VirtualCam
         [DefaultValue(20.0)]
         public GcFloat DeviceTemperature => _deviceTemperature ??= new GcFloat(
             name: nameof(DeviceTemperature),
-            category: GetCategory(nameof(DeviceTemperature)),
+            category: GetCategory(),
             description: "Device temperature in degrees Celsius (C)",
-            value: 20,
+            value: (double)GetDefaultValue(),
             min: -30,
             max: 50,
             unit: "C",
@@ -116,7 +117,7 @@ public sealed partial class VirtualCam
         {
             get => new(
                 name: "DeviceReset",
-                category: "DeviceControl",
+                category: GetCategory(),
                 description: "Resets the device to its power up state",
                 method: () =>
                 {
@@ -135,10 +136,7 @@ public sealed partial class VirtualCam
 
                     // Reset to initial parameter values.
                     foreach (var parameter in _virtualCam.Parameters.Where(p => p.IsWritable))
-                    {
-                        DefaultValueAttribute attribute = TypeDescriptor.GetProperties(this)[parameter.Name].Attributes.OfType<DefaultValueAttribute>().Single();
-                        _virtualCam.Parameters.SetParameterValue(parameter.Name, attribute.Value.ToString());
-                    }
+                        _virtualCam.Parameters.SetParameterValue(parameter.Name, Convert.ToString(GetDefaultValue(parameter.Name), CultureInfo.InvariantCulture));
                 },
                 visibility: GcVisibility.Guru,
                 isSelector: true,
@@ -155,7 +153,7 @@ public sealed partial class VirtualCam
             {
                 _timeStamp ??= new GcInteger(
                     name: nameof(TimeStamp),
-                    category: GetCategory(nameof(TimeStamp)),
+                    category: GetCategory(),
                     description: "Reports the current value of the device timestamp counter",
                     value: (long)Math.Round((_cameraClock.ElapsedTicks / (Stopwatch.Frequency * 10000000.0)) + _time0.Ticks, 0),
                     min: long.MinValue,
@@ -179,7 +177,7 @@ public sealed partial class VirtualCam
         [Category("DeviceControl")]
         public GcCommand TimestampReset => _timeStampReset ??= new GcCommand(
             name: nameof(TimestampReset),
-            category: GetCategory(nameof(TimestampReset)),
+            category: GetCategory(),
             description: "Resets the current value of the device timestamp counter",
             method: () =>
             {

@@ -1,8 +1,8 @@
-﻿using Cyotek.Collections.Generic;
-using System;
+﻿using System;
 using System.Diagnostics;
 using System.Linq;
 using System.Threading;
+using Cyotek.Collections.Generic;
 
 namespace GcLib.Utilities.Threading;
 

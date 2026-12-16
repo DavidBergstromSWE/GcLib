@@ -1,8 +1,8 @@
-using Basler.Pylon;
-using GcLib.Utilities.FileIO;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Basler.Pylon;
+using GcLib.Utilities.FileIO;
 
 namespace GcLib;
 

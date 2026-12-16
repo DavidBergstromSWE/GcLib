@@ -1,11 +1,11 @@
-﻿using GcLib;
-using Serilog;
-using System;
+﻿using System;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Xml;
 using System.Xml.Schema;
+using GcLib;
+using Serilog;
 using WPFDemoApp.Models;
 using WPFDemoApp.ViewModels;
 

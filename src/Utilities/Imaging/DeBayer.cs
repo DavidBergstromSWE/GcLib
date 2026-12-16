@@ -1,7 +1,7 @@
-﻿using Emgu.CV;
-using Emgu.CV.CvEnum;
-using System;
+﻿using System;
 using System.Collections.Generic;
+using Emgu.CV;
+using Emgu.CV.CvEnum;
 
 namespace GcLib.Utilities.Imaging;
 

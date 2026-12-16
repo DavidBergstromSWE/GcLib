@@ -1,7 +1,7 @@
-﻿using Microsoft.Extensions.Logging;
-using SpinnakerNET;
-using System;
+﻿using System;
 using System.Threading;
+using Microsoft.Extensions.Logging;
+using SpinnakerNET;
 
 namespace GcLib;
 

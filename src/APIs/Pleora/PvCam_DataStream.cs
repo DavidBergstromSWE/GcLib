@@ -1,8 +1,8 @@
-﻿using Microsoft.Extensions.Logging;
-using PvDotNet;
-using System;
+﻿using System;
 using System.Runtime.InteropServices;
 using System.Threading;
+using Microsoft.Extensions.Logging;
+using PvDotNet;
 
 namespace GcLib;
 

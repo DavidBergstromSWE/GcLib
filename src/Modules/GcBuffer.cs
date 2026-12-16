@@ -1,8 +1,8 @@
-﻿using Emgu.CV;
+﻿using System;
+using System.Drawing;
+using Emgu.CV;
 using GcLib.Utilities.Imaging;
 using GcLib.Utilities.Numbers;
-using System;
-using System.Drawing;
 
 namespace GcLib;
 

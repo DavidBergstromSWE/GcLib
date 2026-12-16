@@ -1,6 +1,6 @@
-﻿using GcLib;
-using System;
+﻿using System;
 using System.Windows.Media.Imaging;
+using GcLib;
 using PixelFormat = GcLib.PixelFormat;
 
 namespace WPFDemoApp.Utilities.Imaging;

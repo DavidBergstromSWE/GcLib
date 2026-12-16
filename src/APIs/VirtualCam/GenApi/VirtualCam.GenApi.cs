@@ -1,10 +1,12 @@
-﻿using GcLib.Utilities.Imaging;
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Linq;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Timers;
+using GcLib.Utilities.Imaging;
 
 namespace GcLib;
 
@@ -150,16 +152,6 @@ public sealed partial class VirtualCam
         #region Private methods
 
         /// <summary>
-        /// Retrieves category of specified property.
-        /// </summary>
-        /// <param name="propertyName">Name of property.</param>
-        /// <returns>Category name.</returns>
-        private string GetCategory(string propertyName)
-        {
-            return ((CategoryAttribute)TypeDescriptor.GetProperties(this)[propertyName].Attributes[typeof(CategoryAttribute)]).Category;
-        }
-
-        /// <summary>
         /// Returns a complete list of all parameter names.
         /// </summary>
         /// <returns>List of parameter names.</returns>
@@ -178,6 +170,26 @@ public sealed partial class VirtualCam
             }
 
             return parameters;
+        }
+
+        /// <summary>
+        /// Retrieves category of specified property.
+        /// </summary>
+        /// <param name="propertyName">Name of property.</param>
+        /// <returns>Category name.</returns>
+        private string GetCategory([CallerMemberName] string propertyName = "")
+        {
+            return ((CategoryAttribute)TypeDescriptor.GetProperties(this)[propertyName].Attributes[typeof(CategoryAttribute)]).Category;
+        }
+
+        /// <summary>
+        /// Gets default value declared for a property.
+        /// </summary>
+        /// <param name="propertyName">Name of property.</param>
+        /// <returns>The property's default value, or null when no property or default value is defined.</returns>
+        private object GetDefaultValue([CallerMemberName] string propertyName = "")
+        {
+            return TypeDescriptor.GetProperties(this)[propertyName]?.Attributes.OfType<DefaultValueAttribute>().SingleOrDefault()?.Value;
         }
 
         #endregion

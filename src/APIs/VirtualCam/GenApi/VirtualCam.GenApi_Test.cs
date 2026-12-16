@@ -35,7 +35,7 @@ public sealed partial class VirtualCam
         [Category("Test")]
         public GcCommand TestCommand => _testCommand ??= new GcCommand(
             name: nameof(TestCommand),
-            category: GetCategory(nameof(TestCommand)),
+            category: GetCategory(),
             description: "Parameter added to test command type camera properties.",
             method: () => { },
             visibility: GcVisibility.Guru);
@@ -47,9 +47,9 @@ public sealed partial class VirtualCam
         [DefaultValue("HelloWorld")]
         public GcString TestString => _testString ??= new GcString(
             name: nameof(TestString),
-            category: GetCategory(nameof(TestString)),
+            category: GetCategory(),
             maxLength: 20,
-            value: "HelloWorld",
+            value: (string)GetDefaultValue(),
             visibility: GcVisibility.Guru);
 
         /// <summary>
@@ -59,8 +59,8 @@ public sealed partial class VirtualCam
         [DefaultValue(42)]
         public GcInteger TestInteger => _testInteger ??= new GcInteger(
             name: nameof(TestInteger),
-            category: GetCategory(nameof(TestInteger)),
-            value: 42,
+            category: GetCategory(),
+            value: (int)GetDefaultValue(),
             min: 0,
             max: 100,
             increment: 1,
@@ -74,9 +74,9 @@ public sealed partial class VirtualCam
         [DefaultValue(DayOfWeek.Friday)]
         public GcEnumeration TestEnumeration => _testEnumeration ??= new GcEnumeration(
             name: nameof(TestEnumeration),
-            category: GetCategory(nameof(TestEnumeration)),
-            DayOfWeek.Friday,
-            typeof(DayOfWeek),
+            category: GetCategory(),
+            enumEntry: (DayOfWeek)GetDefaultValue(),
+            enumType: typeof(DayOfWeek),
             visibility: GcVisibility.Guru);
 
         /// <summary>
@@ -86,9 +86,9 @@ public sealed partial class VirtualCam
         [DefaultValue(false)]
         public GcBoolean TestBoolean => _testBoolean ??= new GcBoolean(
             name: nameof(TestBoolean),
-            category: "Test",
+            category: GetCategory(),
             description: "Parameter added to test boolean type camera properties",
-            value: false,
+            value: (bool)GetDefaultValue(),
             isWritable: true,
             visibility: GcVisibility.Guru);
 
@@ -99,9 +99,9 @@ public sealed partial class VirtualCam
         [DefaultValue(3.1)]
         public GcFloat TestFloat => _testFloat ??= new GcFloat(
             name: nameof(TestFloat),
-            category: GetCategory(nameof(TestFloat)),
+            category: GetCategory(),
             description: "Parameter added to test float type camera properties",
-            value: 3.1,
+            value: (double)GetDefaultValue(),
             min: 0.0,
             max: 9.9,
             unit: "m",
@@ -115,8 +115,8 @@ public sealed partial class VirtualCam
         /// </summary>
         [Category("Test")]
         public GcCommand ForceDisconnect => new(name: "ForceDisconnect",
-                                                category: "Test",
-                                                () => { _virtualCam.OnConnectionLost(); },
+                                                category: GetCategory(),
+                                                method: _virtualCam.OnConnectionLost,
                                                 description: "Forces a disconnection of the device to simulate a lost connection.",
                                                 visibility: GcVisibility.Guru);
 
@@ -127,9 +127,9 @@ public sealed partial class VirtualCam
         [DefaultValue(false)]
         public GcBoolean AcquisitionFailure => _acquisitionFailure ??= new GcBoolean(
             name: nameof(AcquisitionFailure),
-            category: GetCategory(nameof(AcquisitionFailure)),
+            category: GetCategory(),
             description: $"Simulates a hardware failure during acquisition. The type of failure is defined in {nameof(AcquisitionFailureEvent)} and the time to failure is given by {nameof(AcquisitionTimeToFailure)}.",
-            value: false,
+            value: (bool)GetDefaultValue(),
             visibility: GcVisibility.Guru);
 
         /// <summary>
@@ -139,9 +139,9 @@ public sealed partial class VirtualCam
         [DefaultValue(AcquisitionFailureEventType.ConnectionLost)]
         public GcEnumeration AcquisitionFailureEvent => _acquisitionFailureEvent ??= new GcEnumeration(
             name: nameof(AcquisitionFailureEvent),
-            category: GetCategory(nameof(AcquisitionFailureEvent)),
+            category: GetCategory(),
             description: "Event defining the type of failure to simulate.",
-            enumEntry: AcquisitionFailureEventType.ConnectionLost,
+            enumEntry: (AcquisitionFailureEventType)GetDefaultValue(),
             enumType: typeof(AcquisitionFailureEventType),
             visibility: GcVisibility.Guru);
 
@@ -152,9 +152,9 @@ public sealed partial class VirtualCam
         [DefaultValue(1000)]
         public GcInteger AcquisitionTimeToFailure => _acquisitionTimeToFailure ??= new GcInteger(
             name: nameof(AcquisitionTimeToFailure),
-            category: GetCategory(nameof(AcquisitionTimeToFailure)),
+            category: GetCategory(),
             description: $"Time to hardware failure in milliseconds after a new acquisition has been started. To simulate hardware failure {nameof(AcquisitionFailure)} need to be set to true. The type of failure is defined by {nameof(AcquisitionFailureEvent)}.",
-            value: 1000,
+            value: (int)GetDefaultValue(),
             min: 0,
             max: 5000,
             increment: 1,
