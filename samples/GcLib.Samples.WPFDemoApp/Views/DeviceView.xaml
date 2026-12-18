@@ -25,7 +25,11 @@
                 </DataTrigger>
                 <DataTrigger Binding="{Binding Device.IsConnected}" Value="False">
                     <Setter Property="ToolTip" Value="Connect to new device"/>
-                    <Setter Property="Content" Value="Select/Connect"/>
+                    <Setter Property="Content" Value="Connect"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Device.IsConnecting}" Value="True">
+                    <Setter Property="ToolTip" Value="Connecting to device..."/>
+                    <Setter Property="Content" Value="Connecting..."/>
                 </DataTrigger>
                 <Trigger Property="IsMouseOver" Value="True">
                     <Setter Property="Background" Value="{DynamicResource MahApps.Brushes.Button.Square.Background.MouseOver}"/>

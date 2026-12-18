@@ -10,7 +10,7 @@
         mc:Ignorable="d"
         Name="openDeviceView"
         dialog:DialogParticipation.Register="{Binding}" 
-        Title="Select Device (Connect)" TitleCharacterCasing="Upper"
+        Title="Select Device" TitleCharacterCasing="Upper"
         WindowStartupLocation="CenterOwner" Left="50" Top="50" 
         Height="auto" Width="auto"
         SizeToContent="WidthAndHeight"
@@ -25,7 +25,7 @@
             <i:CallMethodAction TargetObject="{Binding}" MethodName="OnWindowClosing"/>
         </i:EventTrigger>
     </i:Interaction.Triggers>
-    
+
     <!--App symbol-->
     <mah:MetroWindow.LeftWindowCommands>
         <mah:WindowCommands>
@@ -134,5 +134,5 @@
         </StackPanel>
 
     </Grid>
-    
+
 </mah:MetroWindow>
