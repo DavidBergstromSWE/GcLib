@@ -70,8 +70,7 @@ public sealed partial class VirtualCam
             min: 1,
             max: 30,
             increment: 1,
-            incrementMode: EIncMode.fixedIncrement,
-            unit: "");
+            incrementMode: EIncMode.fixedIncrement);
 
         /// <summary>
         /// Upper limit for acquisition rate at which frames are captured.

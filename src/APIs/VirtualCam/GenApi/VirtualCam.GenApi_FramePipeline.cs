@@ -37,10 +37,6 @@ public sealed partial class VirtualCam
                 ApplyBinning(mat, binningHorizontal, binningVertical);
                 ApplyFlip(mat, reverseX, reverseY);
 
-                // You can check at runtime whether a Mat has row padding by inspecting mat.IsContinuous.
-                // If mat.IsContinuous is true, there is zero row padding.
-                // If false, the exact byte distance between rows is stored in mat.Step(in bytes), whereas the active pixel data per row is mat.Cols * mat.ElementSize.
-
                 return new GcBuffer(mat, detectedPixelFormat, frameId, (ulong)_owner.TimeStamp.Value);
             }
 
@@ -145,7 +141,7 @@ public sealed partial class VirtualCam
             /// </summary>
             /// <param name="mat">The Mat to flip.</param>
             /// <param name="reverseX">If true, flip horizontally.</param>
-            /// <param name="reverseY"
+            /// <param name="reverseY">If true, flip vertically.</param>
             private static void ApplyFlip(Mat mat, bool reverseX, bool reverseY)
             {
                 if (reverseX == false && reverseY == false)

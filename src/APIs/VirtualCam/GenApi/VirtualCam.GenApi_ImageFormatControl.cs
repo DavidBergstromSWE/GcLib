@@ -99,7 +99,6 @@ public sealed partial class VirtualCam
             max: SensorHeight.Value,
             increment: 60,
             incrementMode: EIncMode.fixedIncrement,
-            unit: "",
             isWritable: false,
             visibility: GcVisibility.Expert,
             selectingParameters: [nameof(BinningVertical)]);
@@ -118,7 +117,6 @@ public sealed partial class VirtualCam
             max: WidthMax.Value,
             increment: WidthMax.Increment,
             incrementMode: EIncMode.fixedIncrement,
-            unit: "",
             isSelector: true,
             selectedParameters: [nameof(OffsetX)]);
 
@@ -136,7 +134,6 @@ public sealed partial class VirtualCam
             max: HeightMax.Value,
             increment: HeightMax.Increment,
             incrementMode: EIncMode.fixedIncrement,
-            unit: "",
             isSelector: true,
             selectedParameters: [nameof(OffsetY)]);
 
@@ -154,7 +151,6 @@ public sealed partial class VirtualCam
             max: WidthMax - Width,
             increment: Width.Increment,
             incrementMode: EIncMode.fixedIncrement,
-            unit: "",
             selectingParameters: [nameof(Width)]);
 
         /// <summary>
@@ -171,7 +167,6 @@ public sealed partial class VirtualCam
             max: HeightMax - Height,
             increment: Height.Increment,
             incrementMode: EIncMode.fixedIncrement,
-            unit: "",
             selectingParameters: [nameof(Height)]);
 
         /// <summary>
@@ -188,7 +183,6 @@ public sealed partial class VirtualCam
             max: 4,
             increment: 0,
             incrementMode: EIncMode.listIncrement,
-            unit: "",
             listOfValidValue: [1, 2, 4],
             visibility: GcVisibility.Expert,
             isSelector: true);
@@ -207,7 +201,6 @@ public sealed partial class VirtualCam
             max: 4,
             increment: 0,
             incrementMode: EIncMode.listIncrement,
-            unit: "",
             listOfValidValue: [1, 2, 4],
             visibility: GcVisibility.Expert,
             isSelector: true);
