@@ -57,8 +57,15 @@
                  FontSize="14"
                  SelectionMode="Single" 
                  ItemsSource="{Binding DeviceList, Mode=OneWay}"
-                 SelectedItem="{Binding SelectedDevice, Mode=TwoWay}"
-                 DisplayMemberPath="ModelName">
+                 SelectedItem="{Binding SelectedDevice, Mode=TwoWay}">
+            <ListBox.ItemTemplate>
+                <DataTemplate>
+                    <StackPanel Orientation="Vertical">
+                        <TextBlock Text="{Binding ModelName}" FontSize="12" FontWeight="DemiBold"/>
+                        <TextBlock Text="{Binding UniqueID, StringFormat=' {0}'}" FontSize="10" Margin="5 0 0 0"/>
+                    </StackPanel>
+                </DataTemplate>
+            </ListBox.ItemTemplate>
             <i:Interaction.Triggers>
                 <i:EventTrigger EventName="MouseDoubleClick">
                     <i:ChangePropertyAction TargetObject="{Binding}" PropertyName="DialogResult" Value="{x:Static dialog:MessageDialogResult.Affirmative}"/>
@@ -69,7 +76,7 @@
 
         <!-- Device info panel -->
         <Grid Grid.Row="1" Grid.Column="2"
-              Margin="15 5 0 0" MinWidth="300"
+              Margin="15 10 0 0" MinWidth="300"
               VerticalAlignment="Stretch">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="auto" />
@@ -85,11 +92,11 @@
 
             <Grid.Resources>
                 <Style x:Key="labelText" TargetType="TextBlock">
-                    <Setter Property="FontSize" Value="14"/>
+                    <Setter Property="FontSize" Value="13"/>
                     <Setter Property="FontWeight" Value="Bold"/>
                 </Style>
                 <Style x:Key="deviceText" TargetType="TextBlock">
-                    <Setter Property="FontSize" Value="14"/>
+                    <Setter Property="FontSize" Value="13"/>
                     <Setter Property="Margin" Value="15 0 0 0"/>
                 </Style>
             </Grid.Resources>
@@ -115,7 +122,7 @@
         <StackPanel Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2"
                     Margin="0 25 0 0"
                     Orientation="Horizontal" HorizontalAlignment="Center">
-            <Button Style="{StaticResource ConfirmationButton}">
+            <Button Style="{StaticResource ConfirmationButton}" Content="Connect" Width="85">
                 <i:Interaction.Triggers>
                     <i:EventTrigger EventName="Click">
                         <i:ChangePropertyAction TargetObject="{Binding}" PropertyName="DialogResult" Value="{x:Static dialog:MessageDialogResult.Affirmative}"/>
@@ -123,7 +130,7 @@
                     </i:EventTrigger>
                 </i:Interaction.Triggers>
             </Button>
-            <Button Style="{StaticResource CancellationButton}" Margin="10 0 0 0">
+            <Button Style="{StaticResource CancellationButton}" Margin="10 0 0 0" Width="85">
                 <i:Interaction.Triggers>
                     <i:EventTrigger EventName="Click">
                         <i:ChangePropertyAction TargetObject="{Binding}" PropertyName="DialogResult" Value="{x:Static dialog:MessageDialogResult.Canceled}"/>
