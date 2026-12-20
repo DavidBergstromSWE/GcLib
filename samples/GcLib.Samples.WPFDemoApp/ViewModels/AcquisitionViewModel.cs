@@ -1,7 +1,9 @@
 ﻿using System;
+using System.Diagnostics;
 using System.IO;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using CommunityToolkit.Mvvm.Messaging;
@@ -38,6 +40,16 @@ internal sealed partial class AcquisitionViewModel : ObservableRecipient
     /// Service providing access to application settings.
     /// </summary>
     private readonly ISettingsService _settingsService;
+
+    /// <summary>
+    /// Measures the elapsed time of recording operations.
+    /// </summary>
+    private readonly Stopwatch _recordingStopwatch = new();
+
+    /// <summary>
+    /// Provides timer ticks for recording updates at 10-millisecond intervals.
+    /// </summary>
+    private readonly DispatcherTimer _recordingTimer = new() { Interval = TimeSpan.FromMilliseconds(10) };
 
     /// <summary>
     /// True if an active acquisition is currently being aborted.
@@ -80,6 +92,12 @@ internal sealed partial class AcquisitionViewModel : ObservableRecipient
     public partial bool IsRecording { get; private set; }
 
     /// <summary>
+    /// Elapsed recording time in minutes, seconds, and milliseconds.
+    /// </summary>
+    [ObservableProperty]
+    public partial string RecordingTime { get; private set; } = "00:00.000";
+
+    /// <summary>
     /// Indicates that an acquisition (either live view or recording) is currently running.
     /// </summary>
     [ObservableProperty]
@@ -109,6 +127,7 @@ internal sealed partial class AcquisitionViewModel : ObservableRecipient
         _windowService = dialogService;
         _dispatcherService = dispatcherService;
         _settingsService = settingsService;
+        _recordingTimer.Tick += (_, _) => UpdateRecordingTime();
 
         AutoGenerateBinaryFileNames = _settingsService.Current.AutoGenerateBinaryFilePath;
 
@@ -204,6 +223,13 @@ internal sealed partial class AcquisitionViewModel : ObservableRecipient
         try
         {
             await AcquisitionChannel.StartRecordingAsync(AutoGenerateBinaryFileNames ? dateTimeSubString : string.Empty);
+            if (IsRecording)
+            {
+                // Start stopwatch and timer for recording time updates.
+                _recordingStopwatch.Restart();
+                UpdateRecordingTime();
+                _recordingTimer.Start();
+            }
             IsBusy = true;
         }
         catch (Exception ex)
@@ -219,12 +245,17 @@ internal sealed partial class AcquisitionViewModel : ObservableRecipient
     /// </summary>
     public async Task StopAsync()
     {
-        Log.Information(IsRecording ? "Recording stopped" : "Live view stopped");
+        Log.Information(IsRecording ? $"Recording stopped (duration: {RecordingTime})" : "Live view stopped"); // Log recording duration if recording was active.
 
         try
         {
             if (AcquisitionChannel.IsAcquiring)
                 await AcquisitionChannel.StopAcquisitionAsync();
+
+            // Stop stopwatch and timer for recording time updates.
+            _recordingTimer.Stop();
+            _recordingStopwatch.Stop();
+            UpdateRecordingTime();
 
             // Update UI state.
             IsBusy = false;
@@ -239,6 +270,15 @@ internal sealed partial class AcquisitionViewModel : ObservableRecipient
     #endregion
 
     #region Private/protected methods
+
+    /// <summary>
+    /// Updates the recording time from the elapsed recording duration.
+    /// </summary>
+    private void UpdateRecordingTime()
+    {
+        var elapsed = _recordingStopwatch.Elapsed;
+        RecordingTime = $"{(long)elapsed.TotalMinutes:00}:{elapsed.Seconds:00}.{elapsed.Milliseconds:000}";
+    }
 
     /// <summary>
     /// Discover if acquisition/recording is currently possible.

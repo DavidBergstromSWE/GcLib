@@ -31,21 +31,33 @@
     </UserControl.Resources>
 
     <!-- Acquisition panel: Play, Stop and Record buttons -->
-    <StackPanel Orientation="Horizontal">
-        <Button Command="{Binding PlayCommand}"
-                Content="{iconPacks:RemixIcon Kind=LiveFill, Height=40, Width=40}"
-                ToolTip="Start live view (F6)"
-                Foreground="ForestGreen"/>
-        <Button Margin="8 0 0 0" 
-                Command="{Binding StopCommand}" d:IsEnabled="False" 
-                Content="{iconPacks:Modern Kind=SignStop, Height=40, Width=40}"                                                         
-                ToolTip="Stop live view or recording (F7)"
-                Foreground="{DynamicResource MahApps.Brushes.ThemeForeground}"/>
-        <Button Margin="8 0 0 0"
-                Command="{Binding RecordCommand}"
-                Content="{iconPacks:Typicons Kind=MediaRecord, Height=40, Width=40}"
-                ToolTip="Start recording (F8)"                
-                Foreground="OrangeRed"/>
-    </StackPanel>
+    <Grid>
+        <StackPanel x:Name="AcquisitionButtons" Orientation="Horizontal">
+            <Button Command="{Binding PlayCommand}"
+                    Content="{iconPacks:RemixIcon Kind=LiveFill, Height=40, Width=40}"
+                    ToolTip="Start live view (F6)"
+                    Foreground="ForestGreen"/>
+            <Button Margin="8 0 0 0" 
+                    Command="{Binding StopCommand}" d:IsEnabled="False" 
+                    Content="{iconPacks:Modern Kind=SignStop, Height=40, Width=40}"                                                         
+                    ToolTip="Stop live view or recording (F7)"
+                    Foreground="{DynamicResource MahApps.Brushes.ThemeForeground}"/>
+            <Button Margin="8 0 0 0"
+                    Command="{Binding RecordCommand}"
+                    Content="{iconPacks:Typicons Kind=MediaRecord, Height=40, Width=40}"
+                    ToolTip="Start recording (F8)"                
+                    Foreground="OrangeRed"/>
+        </StackPanel>
+        <!-- Keep the timer outside the centered buttons' layout width. -->
+        <Canvas Width="0" HorizontalAlignment="Left" IsHitTestVisible="False">
+            <Border Canvas.Left="{Binding ActualWidth, ElementName=AcquisitionButtons}"
+                    Height="{Binding ActualHeight, ElementName=AcquisitionButtons}">
+                <TextBlock Margin="8 0 0 0" Visibility="{Binding IsRecording, Converter={StaticResource BooleanToVisibilityConverter}}"
+                           Foreground="OrangeRed"
+                           VerticalAlignment="Center"
+                           Text="{Binding RecordingTime}" d:Text="00:00.000"/>
+            </Border>
+        </Canvas>
+    </Grid>
 
 </UserControl>
