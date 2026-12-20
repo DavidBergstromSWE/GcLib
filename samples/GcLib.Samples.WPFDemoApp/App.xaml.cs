@@ -217,6 +217,9 @@ public partial class App : Application
                         }
                     }
                 }
+
+                if (GcLibrary.IsRegistered<VirtualCam>())
+                    VirtualCam.DeviceConnectionDelay = TimeSpan.FromMilliseconds(1000);
             });
         //.WithNotParsed(e => HandleParseError(e));
     }

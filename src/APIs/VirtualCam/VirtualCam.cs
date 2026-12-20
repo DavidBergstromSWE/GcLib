@@ -1,4 +1,5 @@
-﻿using System.Collections.Generic;
+﻿using System;
+using System.Collections.Generic;
 
 namespace GcLib;
 
@@ -19,9 +20,9 @@ public sealed partial class VirtualCam : GcDevice<VirtualCam>, IDeviceFactory<Vi
     #region Properties
 
     /// <summary>
-    /// Time delay (in milliseconds) during connection to simulate hardware operations.
+    /// Gets or sets the delay before establishing a device connection. Simulates the time taken to connect to a physical device. Default is zero (no delay).
     /// </summary>
-    public static int DeviceConnectionDelay { get; set; } = 0;
+    public static TimeSpan DeviceConnectionDelay { get; set; } = TimeSpan.Zero;
 
     /// <summary>
     /// Gets or sets the number of devices that will be discovered when <see cref="EnumerateDevices"/> is called.
