@@ -80,11 +80,14 @@ internal sealed class MockOpenDeviceDialogWindowViewModel
                                                                                modelName: "VirtualCam",
                                                                                serialNumber: "1.0",
                                                                                uniqueID: "VirtualCam1",
-                                                                               deviceClass: _classInfo,
+                                                                               deviceClass: VirtualCam.DeviceClassInfo,
                                                                                userDefinedName: "MyCameraSimulator");
-    public static List<GcDeviceInfo> DeviceList => [SelectedDevice];
-
-    private static readonly GcDeviceClassInfo _classInfo = new(SelectedDevice.ModelName, SelectedDevice.SerialNumber, typeof(VirtualCam));
+    public static List<GcDeviceInfo> DeviceList =>
+    [
+        SelectedDevice,
+        new("MySimLabs", "MC023MG-SY-UB", "CAMAU1728002", "CAMAU1728002", VirtualCam.DeviceClassInfo, isAccessible: true),
+        new("MySimLabs", "Basler ace 2", "a2A4096-98g10c", "a2A4096-98g10c", VirtualCam.DeviceClassInfo, isAccessible: false)
+    ];
 }
 
 /// <summary>

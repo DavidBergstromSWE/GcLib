@@ -61,8 +61,17 @@
             <ListBox.ItemTemplate>
                 <DataTemplate>
                     <StackPanel Orientation="Vertical">
-                        <TextBlock Text="{Binding ModelName}" FontSize="12" FontWeight="DemiBold"/>
-                        <TextBlock Text="{Binding UniqueID, StringFormat=' {0}'}" FontSize="10" Margin="5 0 0 0"/>
+                        <StackPanel.Style>
+                            <Style TargetType="StackPanel">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsAccessible}" Value="False">
+                                        <Setter Property="Opacity" Value="0.4"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </StackPanel.Style>
+                        <TextBlock Text="{Binding ModelName}" FontSize="12" FontWeight="DemiBold" IsEnabled="{Binding IsAccessible}"/>
+                        <TextBlock Text="{Binding UniqueID, StringFormat=' {0}'}" FontSize="10" Margin="5 0 0 0" IsEnabled="{Binding IsAccessible}"/>
                     </StackPanel>
                 </DataTemplate>
             </ListBox.ItemTemplate>
