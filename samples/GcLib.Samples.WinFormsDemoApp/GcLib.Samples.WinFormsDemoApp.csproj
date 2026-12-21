@@ -7,9 +7,9 @@
     <Authors>David Bergström</Authors>
     <Company>MySimLabs</Company>
     <AssemblyName>WinFormsDemoApp</AssemblyName>
-    <Version>2.0.0</Version>
-    <AssemblyVersion>2.0.*</AssemblyVersion>
-    <FileVersion>2.0.0.0</FileVersion>
+    <Version>2.1.0</Version>
+    <AssemblyVersion>2.1.*</AssemblyVersion>
+    <FileVersion>2.1.0.0</FileVersion>
     <Deterministic>false</Deterministic>
     <ApplicationIcon>Gc_256x256.ico</ApplicationIcon>
     <Description>Simple WinForms demo application for the GcLib library.</Description>
