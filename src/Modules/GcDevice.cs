@@ -414,6 +414,10 @@ public abstract partial class GcDevice : IBufferProducer, IStreamCoordinator, IE
 
     #region Private Methods
 
+    /// <summary>
+    /// Raises an acquisition event immediately or defers it until the acquisition lock is released.
+    /// </summary>
+    /// <param name="raiseEvent">The action that raises the acquisition event.</param>
     private void RaiseOrDeferAcquisitionEvent(Action raiseEvent)
     {
         if (_acquisitionLock.IsHeldByCurrentThread == false)
@@ -429,6 +433,12 @@ public abstract partial class GcDevice : IBufferProducer, IStreamCoordinator, IE
         events.Add(raiseEvent);
     }
 
+    /// <summary>
+    /// Raises acquisition events deferred while the acquisition operation is active.
+    /// </summary>
+    /// <remarks>Reentrant calls leave deferred event notifications for the outermost call.</remarks>
+    /// <param name="operationException">The exception from the acquisition operation, when one occurred.</param>
+    /// <exception cref="AggregateException">An acquisition operation exception and an event subscriber exception both occurred.</exception>
     private void RaiseDeferredAcquisitionEvents(Exception operationException = null)
     {
         // A reentrant coordinator call must leave notifications for the outermost call.
