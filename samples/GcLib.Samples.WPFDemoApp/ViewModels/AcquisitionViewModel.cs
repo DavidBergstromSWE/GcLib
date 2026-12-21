@@ -127,6 +127,8 @@ internal sealed partial class AcquisitionViewModel : ObservableRecipient
         _windowService = dialogService;
         _dispatcherService = dispatcherService;
         _settingsService = settingsService;
+
+        // Register eventhandler to update recording time.
         _recordingTimer.Tick += (_, _) => UpdateRecordingTime();
 
         AutoGenerateBinaryFileNames = _settingsService.Current.AutoGenerateBinaryFilePath;
@@ -245,8 +247,6 @@ internal sealed partial class AcquisitionViewModel : ObservableRecipient
     /// </summary>
     public async Task StopAsync()
     {
-        Log.Information(IsRecording ? $"Recording stopped (duration: {RecordingTime})" : "Live view stopped"); // Log recording duration if recording was active.
-
         try
         {
             if (AcquisitionChannel.IsAcquiring)
@@ -256,6 +256,8 @@ internal sealed partial class AcquisitionViewModel : ObservableRecipient
             _recordingTimer.Stop();
             _recordingStopwatch.Stop();
             UpdateRecordingTime();
+
+            Log.Information(IsRecording ? $"Recording stopped (duration: {RecordingTime})" : "Live view stopped"); // Log recording duration if recording was active.
 
             // Update UI state.
             IsBusy = false;
