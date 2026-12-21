@@ -32,6 +32,12 @@ public abstract partial class GcDevice : IBufferProducer, IStreamCoordinator, IE
     private readonly Lock _acquisitionLock = new();
 
     /// <summary>
+    /// Acquisition notifications deferred by the current thread, isolated by device for nested operations.
+    /// </summary>
+    [ThreadStatic]
+    private static Dictionary<GcDevice, List<Action>> _deferredAcquisitionEvents;
+
+    /// <summary>
     /// Synchronizes close operations and prevents reentrant close notifications.
     /// </summary>
     private readonly Lock _closeLock = new();
@@ -159,6 +165,7 @@ public abstract partial class GcDevice : IBufferProducer, IStreamCoordinator, IE
     /// <summary>
     /// Event announcing that acquisition on the device has started.
     /// </summary>
+    /// <remarks>Handlers run synchronously without this device's acquisition lock held and may call back into any device.</remarks>
     public event EventHandler AcquisitionStarted;
 
     /// <summary>
@@ -166,12 +173,13 @@ public abstract partial class GcDevice : IBufferProducer, IStreamCoordinator, IE
     /// </summary>
     protected virtual void OnAcquisitionStarted()
     {
-        AcquisitionStarted?.Invoke(this, EventArgs.Empty);
+        RaiseOrDeferAcquisitionEvent(() => AcquisitionStarted?.Invoke(this, EventArgs.Empty));
     }
 
     /// <summary>
     /// Event announcing that acquisition on the device has stopped
     /// </summary>
+    /// <remarks>Handlers run synchronously without this device's acquisition lock held and may call back into any device.</remarks>
     public event EventHandler AcquisitionStopped;
 
     /// <summary>
@@ -179,12 +187,13 @@ public abstract partial class GcDevice : IBufferProducer, IStreamCoordinator, IE
     /// </summary>
     protected virtual void OnAcquisitionStopped()
     {
-        AcquisitionStopped?.Invoke(this, EventArgs.Empty);
+        RaiseOrDeferAcquisitionEvent(() => AcquisitionStopped?.Invoke(this, EventArgs.Empty));
     }
 
     /// <summary>
     /// Event announcing that acquisition has failed and was aborted, containing error message in the event arguments.
     /// </summary>
+    /// <remarks>Handlers run synchronously without this device's acquisition lock held and may call back into any device.</remarks>
     public event EventHandler<AcquisitionAbortedEventArgs> AcquisitionAborted;
 
     /// <summary>
@@ -193,7 +202,7 @@ public abstract partial class GcDevice : IBufferProducer, IStreamCoordinator, IE
     /// <param name="eventArgs">Event argument containing error message about acquisition failure.</param>
     protected virtual void OnAcquisitionAborted(AcquisitionAbortedEventArgs eventArgs)
     {
-        AcquisitionAborted?.Invoke(this, eventArgs);
+        RaiseOrDeferAcquisitionEvent(() => AcquisitionAborted?.Invoke(this, eventArgs));
     }
 
     /// <summary>
@@ -405,6 +414,50 @@ public abstract partial class GcDevice : IBufferProducer, IStreamCoordinator, IE
 
     #region Private Methods
 
+    private void RaiseOrDeferAcquisitionEvent(Action raiseEvent)
+    {
+        if (_acquisitionLock.IsHeldByCurrentThread == false)
+        {
+            raiseEvent();
+            return;
+        }
+
+        _deferredAcquisitionEvents ??= [];
+        if (_deferredAcquisitionEvents.TryGetValue(this, out var events) == false)
+            _deferredAcquisitionEvents.Add(this, events = []);
+
+        events.Add(raiseEvent);
+    }
+
+    private void RaiseDeferredAcquisitionEvents(Exception operationException = null)
+    {
+        // A reentrant coordinator call must leave notifications for the outermost call.
+        if (_acquisitionLock.IsHeldByCurrentThread || _deferredAcquisitionEvents == null ||
+            _deferredAcquisitionEvents.Remove(this, out var events) == false)
+            return;
+
+        Exception subscriberException = null;
+        foreach (var raiseEvent in events)
+        {
+            try
+            {
+                raiseEvent();
+            }
+            catch (Exception ex)
+            {
+                subscriberException ??= ex;
+            }
+        }
+
+        if (subscriberException != null)
+        {
+            if (operationException != null)
+                throw new AggregateException(operationException, subscriberException);
+
+            ExceptionDispatchInfo.Capture(subscriberException).Throw();
+        }
+    }
+
     /// <summary>
     /// Dispatches a new buffer to registered sink(s).
     /// </summary>
@@ -465,60 +518,94 @@ public abstract partial class GcDevice : IBufferProducer, IStreamCoordinator, IE
 
     /// <inheritdoc/>
     /// <exception cref="InvalidOperationException">The data stream is already being acquired, the maximum number of concurrent data streams has been reached, or the configured maximum is zero.</exception>
-    void IStreamCoordinator.StartStream(string dataStreamID)
+    void IStreamCoordinator.StartStream(string dataStreamID, out bool acquisitionStarted)
     {
+        acquisitionStarted = false;
         ArgumentException.ThrowIfNullOrEmpty(dataStreamID);
 
-        lock (_acquisitionLock)
+        try
         {
-            // Check if datastream is already acquiring.
-            if (_activeDataStreamAcquisitions.Contains(dataStreamID))
-                throw new InvalidOperationException($"Datastream '{dataStreamID}' is already acquiring.");
-
-            // Check if maximum number of concurrent streams has been reached.
-            uint maxConcurrentStreams = MaxConcurrentStreams;
-            if (maxConcurrentStreams == 0)
-                throw new InvalidOperationException("MaxConcurrentStreams must be greater than zero.");
-            if ((uint)_activeDataStreamAcquisitions.Count >= maxConcurrentStreams)
-                throw new InvalidOperationException($"The device supports a maximum of {maxConcurrentStreams} concurrent datastream(s).");
-
-            // Add datastream ID to set of active acquisitions.
-            _activeDataStreamAcquisitions.Add(dataStreamID);
-
-            // If first datastream, start device acquisition.
-            if (_activeDataStreamAcquisitions.Count == 1)
+            lock (_acquisitionLock)
             {
-                try
+                // Check if datastream is already acquiring.
+                if (_activeDataStreamAcquisitions.Contains(dataStreamID))
+                    throw new InvalidOperationException($"Datastream '{dataStreamID}' is already acquiring.");
+
+                // Check if maximum number of concurrent streams has been reached.
+                uint maxConcurrentStreams = MaxConcurrentStreams;
+                if (maxConcurrentStreams == 0)
+                    throw new InvalidOperationException("MaxConcurrentStreams must be greater than zero.");
+                if ((uint)_activeDataStreamAcquisitions.Count >= maxConcurrentStreams)
+                    throw new InvalidOperationException($"The device supports a maximum of {maxConcurrentStreams} concurrent datastream(s).");
+
+                // Add datastream ID to set of active acquisitions.
+                _activeDataStreamAcquisitions.Add(dataStreamID);
+
+                // If first datastream, start device acquisition.
+                if (_activeDataStreamAcquisitions.Count == 1)
                 {
-                    StartAcquisition(); // Start device acquisition.
+                    int pendingEventCount = _deferredAcquisitionEvents != null && _deferredAcquisitionEvents.TryGetValue(this, out var pendingEvents)
+                        ? pendingEvents.Count : 0;
+                    try
+                    {
+                        StartAcquisition(); // Start device acquisition.
+                    }
+                    catch
+                    {
+                        _activeDataStreamAcquisitions.Remove(dataStreamID); // Roll back if starting acquisition fails.
+                        if (_deferredAcquisitionEvents != null && _deferredAcquisitionEvents.TryGetValue(this, out var events))
+                        {
+                            events.RemoveRange(pendingEventCount, events.Count - pendingEventCount);
+                            if (events.Count == 0)
+                                _deferredAcquisitionEvents.Remove(this);
+                        }
+                        throw;
+                    }
                 }
-                catch
-                {
-                    _activeDataStreamAcquisitions.Remove(dataStreamID); // Roll back if starting acquisition fails.
-                    throw; // Rethrow exception to propagate error to caller.
-                }
+
+                acquisitionStarted = true;
             }
+        }
+        finally
+        {
+            RaiseDeferredAcquisitionEvents();
         }
     }
 
     void IStreamCoordinator.StopStream(string dataStreamID)
     {
-        lock (_acquisitionLock)
+        bool stoppingAcquisition = false;
+        Exception operationException = null;
+        try
         {
-            // Check if the datastream is currently acquiring.
-            if (_activeDataStreamAcquisitions.Contains(dataStreamID) == false)
-                return;
-
-            // If there are multiple active datastream acquisitions, just remove the specified datastream ID from the set and return.
-            if (_activeDataStreamAcquisitions.Count > 1)
+            lock (_acquisitionLock)
             {
-                _activeDataStreamAcquisitions.Remove(dataStreamID);
-                return;
-            }
+                // Check if the datastream is currently acquiring.
+                if (_activeDataStreamAcquisitions.Contains(dataStreamID) == false)
+                    return;
 
-            // If this is the last active datastream acquisition, remove stream from active set and stop device acquisition.
-            _activeDataStreamAcquisitions.Remove(dataStreamID);
-            StopAcquisition();
+                // If there are multiple active datastream acquisitions, just remove the specified datastream ID from the set and return.
+                if (_activeDataStreamAcquisitions.Count > 1)
+                {
+                    _activeDataStreamAcquisitions.Remove(dataStreamID);
+                    return;
+                }
+
+                // If this is the last active datastream acquisition, remove stream from active set and stop device acquisition.
+                _activeDataStreamAcquisitions.Remove(dataStreamID);
+                stoppingAcquisition = true;
+                StopAcquisition();
+            }
+        }
+        catch (Exception ex)
+        {
+            operationException = ex;
+            throw;
+        }
+        finally
+        {
+            if (stoppingAcquisition)
+                RaiseDeferredAcquisitionEvents(operationException);
         }
     }
 

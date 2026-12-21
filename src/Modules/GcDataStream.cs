@@ -270,13 +270,16 @@ public sealed class GcDataStream(IBufferProducer bufferProducer, string dataStre
             // Mark as streaming before starting acquisition so producer-side stream lookups can resolve this stream during startup callbacks.
             IsStreaming = true;
 
-            // Start acquisition coordinated with the producer, if supported.
+            // A coordinated start can reserve the stream before a deferred acquisition handler throws.
             if (_streamCoordinator != null)
-                _streamCoordinator.StartStream(StreamID);
+            {
+                _streamCoordinator.StartStream(StreamID, out streamAcquisitionStarted);
+            }
             else
+            {
                 _device.StartAcquisition();
-
-            streamAcquisitionStarted = true;
+                streamAcquisitionStarted = true;
+            }
 
             // Raise event that streaming has started.
             OnStreamingStarted();
