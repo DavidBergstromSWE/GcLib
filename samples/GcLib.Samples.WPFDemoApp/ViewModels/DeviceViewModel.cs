@@ -385,12 +385,12 @@ internal sealed partial class DeviceViewModel : ObservableRecipient
             // Show dialog.
             _ = _windowService.ShowDialog(dialogViewModel);
 
-            if (dialogViewModel.DialogResult == MessageDialogResult.Canceled || dialogViewModel.SelectedDevice == null)
+            // Check if user canceled dialog or no device was selected.
+            if (dialogViewModel.DialogResult == MessageDialogResult.Canceled || dialogViewModel.SelectedDevice == null || dialogViewModel.DialogResult == MessageDialogResult.Negative)
                 return;
 
             // Retrieve selected device from dialog.
             var deviceInfo = new DeviceInfo(dialogViewModel.SelectedDevice);
-
 
             try
             {
