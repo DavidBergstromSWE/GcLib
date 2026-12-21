@@ -1,4 +1,5 @@
 ﻿using System.Collections.Generic;
+using System.ComponentModel;
 using System.Linq;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -15,6 +16,7 @@ internal sealed class OptionsWindowViewModel : ObservableObject
 
     // backing-fields
     private IOptionsSubViewModel _currentOptionsViewModel;
+    private bool _acceptChanges;
 
     /// <summary>
     /// Stores the name of the sub-view that was last opened (before closing the Options window).
@@ -75,7 +77,7 @@ internal sealed class OptionsWindowViewModel : ObservableObject
 
         // Instantiate commands.
         ChangeOptionsViewCommand = new RelayCommand<IOptionsSubViewModel>(ChangeOptionsView, svm => svm is not null);
-        CancelChangesCommand = new RelayCommand(CancelSettings);
+        AcceptChangesCommand = new RelayCommand(() => _acceptChanges = true);
     }
 
     #endregion
@@ -88,9 +90,9 @@ internal sealed class OptionsWindowViewModel : ObservableObject
     public IRelayCommand<IOptionsSubViewModel> ChangeOptionsViewCommand { get; }
 
     /// <summary>
-    /// Relays a request invoked by a UI command to revert options to their previous settings.
+    /// Marks the current options as accepted.
     /// </summary>
-    public IRelayCommand CancelChangesCommand { get; }
+    public IRelayCommand AcceptChangesCommand { get; }
 
     #endregion
 
@@ -107,12 +109,15 @@ internal sealed class OptionsWindowViewModel : ObservableObject
     }
 
     /// <summary>
-    /// Revert settings in all sub-views to their previous values.
+    /// Reverts options unless the user explicitly accepted them.
     /// </summary>
-    private void CancelSettings()
+    public void OnWindowClosing(object sender, CancelEventArgs eventArgs)
     {
-        foreach (IOptionsSubViewModel vm in OptionsViewModels)
-            vm.CancelChanges();
+        if (_acceptChanges == false)
+        {
+            foreach (IOptionsSubViewModel vm in OptionsViewModels)
+                vm.CancelChanges();
+        }
     }
 
     #endregion

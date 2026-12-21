@@ -21,6 +21,12 @@
         <KeyBinding Key="T" Modifiers="Alt" Command="{Binding Source={StaticResource ViewModelLocator}, Path=MainWindowViewModel.ToggleThemeCommand}"/>
     </mah:MetroWindow.InputBindings>
 
+    <i:Interaction.Triggers>
+        <i:EventTrigger EventName="Closing">
+            <i:CallMethodAction TargetObject="{Binding}" MethodName="OnWindowClosing"/>
+        </i:EventTrigger>
+    </i:Interaction.Triggers>
+
     <!--Available sub-views-->
     <mah:MetroWindow.Resources>
         <!-- Mockup viewmodel for designer -->
@@ -116,6 +122,7 @@
             <Button Style="{StaticResource ConfirmationButton}" IsDefault="False">
                 <i:Interaction.Triggers>
                     <i:EventTrigger EventName="Click">
+                        <i:InvokeCommandAction Command="{Binding AcceptChangesCommand}"/>
                         <i:CallMethodAction TargetObject="{Binding ElementName=optionsView}" MethodName="Close"/>
                     </i:EventTrigger>
                 </i:Interaction.Triggers>
@@ -123,7 +130,6 @@
             <Button Style="{StaticResource CancellationButton}" IsCancel="False" Margin="10 0 0 0">
                 <i:Interaction.Triggers>
                     <i:EventTrigger EventName="Click">
-                        <i:InvokeCommandAction Command="{Binding CancelChangesCommand}"/>
                         <i:CallMethodAction TargetObject="{Binding ElementName=optionsView}" MethodName="Close"/>
                     </i:EventTrigger>
                 </i:Interaction.Triggers>
