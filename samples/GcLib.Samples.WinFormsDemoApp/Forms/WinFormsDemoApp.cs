@@ -1,4 +1,9 @@
 ﻿using System;
+using System.Collections.Generic;
+using System.CommandLine;
+using System.CommandLine.Parsing;
+using System.IO;
+using System.Linq;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using Emgu.CV;
@@ -38,12 +43,12 @@ public partial class WinFormsDemoApp : Form
     /// <summary>
     /// Camera device connected.
     /// </summary>
-    private GcDevice _camera = null;
+    private GcDevice? _camera = null;
 
     /// <summary>
     /// Datastream used for streaming data from device.
     /// </summary>
-    private GcDataStream _dataStream = null;
+    private GcDataStream? _dataStream = null;
 
     /// <summary>
     /// Thread used for transferring data from datastream to display control.
@@ -53,12 +58,12 @@ public partial class WinFormsDemoApp : Form
     /// <summary>
     /// Reads images from file during playback.
     /// </summary>
-    private GcBufferReader _imageReader = null;
+    private GcBufferReader? _imageReader = null;
 
     /// <summary>
     /// Writes images to file during recording.
     /// </summary>
-    private GcBufferWriter _imageWriter = null;
+    private GcBufferWriter? _imageWriter = null;
 
     /// <summary>
     /// Default user visibility setting in UI.
@@ -68,7 +73,9 @@ public partial class WinFormsDemoApp : Form
     /// <summary>
     /// Initializes library and sets the appropriate start state for UI.
     /// </summary>
-    public WinFormsDemoApp()
+    /// <param name="fileInfo"> Optional configuration file to load at startup.</param>
+    /// <param name="deviceClasses"> Optional device classes to register at startup.</param>
+    public WinFormsDemoApp(FileInfo? fileInfo, string[]? deviceClasses)
     {
         InitializeComponent();
 
@@ -83,8 +90,40 @@ public partial class WinFormsDemoApp : Form
         // Initialize EmguCV.
         _ = CvInvoke.Init();
 
-        // Initialize GcLib with the logger.
-        GcLibrary.Init(logger: new SerilogLoggerFactory(Log.Logger).CreateLogger<GcSystem>());
+        // Create a logger for GcSystem.
+        var logger = new SerilogLoggerFactory(Log.Logger).CreateLogger<GcSystem>();
+
+        // Initialize GcLib.
+        if (deviceClasses == null)
+        {
+            // Initialize library by registering all device classes available on the system.
+            GcLibrary.Init(logger: logger);
+        }
+        else
+        {
+            // Initialize library by registering only device classes specified in command line arguments.
+            GcLibrary.Init(false, logger: logger);
+
+            // Get all valid device classes in the library.
+            var validDeviceClasses = GcLibrary.GetImplementedDeviceClasses();
+
+            // Register each device class specified in command line arguments.
+            foreach (string deviceClass in deviceClasses)
+            {
+                try
+                {
+                    // Register device class if it is valid, otherwise log an error message.
+                    var deviceType = validDeviceClasses.FirstOrDefault(type => type.Name == deviceClass);
+                    if (deviceType != null)
+                        GcLibrary.Register(deviceType);
+                    else Log.Error($"Unable to register device class {deviceClass} (specified as command line argument)\nValid classes are: {StringHelper.JoinWithAnd(validDeviceClasses.Select(type => type.Name))}");
+                }
+                catch (Exception ex)
+                {
+                    Log.Debug(ex, $"Failed to register device class {deviceClass}");
+                }
+            }
+        }
 
         // Instantiate system level.
         _system = new GcSystem();
@@ -107,6 +146,31 @@ public partial class WinFormsDemoApp : Form
         SaveImagesTextBox.Text = @"c:\testdata\testfile.bin";
         _defaultVisibility = GcVisibility.Guru;
 #endif
+    }
+
+    /// <summary>
+    /// Helper class for string operations.
+    /// </summary>
+    private static class StringHelper
+    {
+        /// <summary>
+        /// Joins a list of strings with commas and "and" before the last item.
+        /// </summary>
+        /// <param name="strings">Strings to join.</param>
+        /// <returns>A string with the items joined by commas and "and" before the last item.</returns>
+        public static string JoinWithAnd(IEnumerable<string> strings)
+        {
+            if (strings == null || !strings.Any()) return string.Empty;
+
+            // Convert to array for easier indexing.
+            var array = strings.ToArray();
+
+            if (array.Length == 1) return array[0];
+            if (array.Length == 2) return $"{array[0]} and {array[1]}";
+
+            // Join all but the last item with commas, and add "and" before the last item.
+            return string.Join(", ", array.Take(array.Length - 1)) + " and " + array.Last();
+        }
     }
 
     /// <summary>
@@ -158,7 +222,7 @@ public partial class WinFormsDemoApp : Form
             // Initialize status control.
             StatusControl.DataStream = _dataStream;
             StatusControl.DisplayThread = _displayThread;
-            StatusControl.ImageWriter = _imageWriter;
+            StatusControl.ImageWriter = _imageWriter!;
 
             // Show empty display control.
             DisplayControl.Image = null;
@@ -177,7 +241,7 @@ public partial class WinFormsDemoApp : Form
     /// <summary>
     /// Event handler to connection lost events in camera/datastream.
     /// </summary>
-    private async void OnConnectionLost(object sender, EventArgs e)
+    private async void OnConnectionLost(object? sender, EventArgs e)
     {
         // Set UI in busy state.
         Invoke(() => { SetUIState(UIState.BusyState); });
@@ -197,7 +261,7 @@ public partial class WinFormsDemoApp : Form
     /// <summary>
     /// Stops running threads, shuts down datastream and camera and resets UI to its default state.
     /// </summary>
-    private void DisconnectButton_Click(object sender, EventArgs e)
+    private void DisconnectButton_Click(object? sender, EventArgs e)
     {
         StopRecording();
         CloseDataStream();
@@ -223,7 +287,7 @@ public partial class WinFormsDemoApp : Form
         if (_dataStream != null)
         {
             // Unregister from events.
-            _camera.AcquisitionStopped -= OnAcquisitionStopped;
+            _camera!.AcquisitionStopped -= OnAcquisitionStopped;
             _camera.ConnectionLost -= OnConnectionLost;
 
             // Stop streaming.
@@ -241,7 +305,7 @@ public partial class WinFormsDemoApp : Form
     /// <summary>
     /// Updates parameter-related (tagged) controls in GUI when a parameter value in GcParameterGridView has been changed.
     /// </summary>
-    private void ParameterGridView_ValueChanged(object sender, EventArgs e)
+    private void ParameterGridView_ValueChanged(object? sender, EventArgs e)
     {
         UpdateControls(AcquisitionPanel);
     }
@@ -259,7 +323,7 @@ public partial class WinFormsDemoApp : Form
                 continue;
 
             string parameterName = ((GcParameter)c.Tag).Name;
-            string parameterValue = _camera.Parameters.GetParameterValue(parameterName);
+            string parameterValue = _camera!.Parameters.GetParameterValue(parameterName);
 
             if (parameterValue != null)
             {

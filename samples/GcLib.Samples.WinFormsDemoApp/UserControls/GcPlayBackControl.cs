@@ -20,12 +20,12 @@ public partial class GcPlayBackControl : UserControl
     /// <summary>
     /// Reader of images from file.
     /// </summary>
-    private GcBufferReader _imageReader = null;
+    private GcBufferReader? _imageReader;
 
     /// <summary>
     /// Timer used for continuous image playback.
     /// </summary>
-    private System.Timers.Timer _playbackTimer;
+    private System.Timers.Timer? _playbackTimer;
 
     /// <summary>
     /// True if playback control is currently playing (continuously).
@@ -134,7 +134,7 @@ public partial class GcPlayBackControl : UserControl
             Stop();
 
         // Register to timer event.
-        _playbackTimer.Elapsed += OnTimerElapsed;
+        _playbackTimer!.Elapsed += OnTimerElapsed;
 
         // Start timer.
         _playbackTimer.Start();
@@ -151,7 +151,7 @@ public partial class GcPlayBackControl : UserControl
     private void Stop()
     {
         // Unregister from timer event.
-        _playbackTimer.Elapsed -= OnTimerElapsed;
+        _playbackTimer!.Elapsed -= OnTimerElapsed;
 
         // Stop timer.
         _playbackTimer.Stop();
@@ -169,7 +169,7 @@ public partial class GcPlayBackControl : UserControl
     /// <param name="timeStamp">Timestamp of image.</param>
     private void DisplayPlaybackData(ulong timeStamp)
     {
-        var dateTime = new DateTime((long)timeStamp - (long)_imageReader.GetTimeStamp(0));
+        var dateTime = new DateTime((long)timeStamp - (long)_imageReader!.GetTimeStamp(0));
 
         if (PlaybackTextBox.InvokeRequired)
             PlaybackTextBox.Invoke((MethodInvoker)delegate { PlaybackTextBox.Text = $"Frame {_imageReader.FrameIndex} ({dateTime:HH:mm:ss.fff})"; });
@@ -215,10 +215,10 @@ public partial class GcPlayBackControl : UserControl
     /// <summary>
     /// Event-handling method to elapsed events in <see cref="_playbackTimer"/>, reading and displaying next image in the sequence.
     /// </summary>
-    private void OnTimerElapsed(object sender, ElapsedEventArgs e)
+    private void OnTimerElapsed(object? sender, ElapsedEventArgs e)
     {
         // Check end-of-file.
-        if (_imageReader.FrameIndex <= _imageReader.FrameCount - 1)
+        if (_imageReader!.FrameIndex <= _imageReader.FrameCount - 1)
         {
             // Read next image.
             _imageReader.ReadImage(out GcBuffer buffer);
@@ -245,7 +245,7 @@ public partial class GcPlayBackControl : UserControl
     /// <summary>
     /// Event announcing that an image buffer needs to be displayed, where the image buffer is supplied with the event.
     /// </summary>
-    public event EventHandler<GcBuffer> BufferDisplay;
+    public event EventHandler<GcBuffer>? BufferDisplay;
 
     /// <summary>
     /// Event-invoking method announcing that an image buffer needs to be displayed, where the image buffer is supplied with the event.
@@ -259,13 +259,13 @@ public partial class GcPlayBackControl : UserControl
     /// <summary>
     /// Event-handling method to ColorSliderValueChanged events, reading image from ImageReader corresponding to slider position and invoking display event.
     /// </summary>
-    private void OnColorSliderValueChanged(object sender, EventArgs e)
+    private void OnColorSliderValueChanged(object? sender, EventArgs e)
     {
         // Only update within limits.
         if (ColorSlider.Value >= ColorSlider.Minimum && ColorSlider.Value <= ColorSlider.Maximum)
         {
             // Get frame index from slider position (can this be done through datastream?).
-            _imageReader.FrameIndex = (ulong)ColorSlider.Value;
+            _imageReader!.FrameIndex = (ulong)ColorSlider.Value;
 
             // Read image with frame index.
             _imageReader.ReadImage(out GcBuffer buffer, _imageReader.FrameIndex);
@@ -281,7 +281,7 @@ public partial class GcPlayBackControl : UserControl
     /// <summary>
     /// Event-handling method to Start button in PlaybackPanel, moving slider thumb to start position.
     /// </summary>
-    private void PlaybackStartButton_Click(object sender, EventArgs e)
+    private void PlaybackStartButton_Click(object? sender, EventArgs e)
     {
         ColorSlider.Value = ColorSlider.Minimum;
     }
@@ -289,7 +289,7 @@ public partial class GcPlayBackControl : UserControl
     /// <summary>
     /// Event-handling method to End button in PlaybackPanel, moving slider thumb to end position.
     /// </summary>
-    private void PlaybackEndButton_Click(object sender, EventArgs e)
+    private void PlaybackEndButton_Click(object? sender, EventArgs e)
     {
         ColorSlider.Value = ColorSlider.Maximum;
     }
@@ -297,7 +297,7 @@ public partial class GcPlayBackControl : UserControl
     /// <summary>
     /// Event-handling method to StepBackward button in PlaybackPanel, moving slider thumb one step backwards. 
     /// </summary>
-    private void PlaybackStepBackButton_Click(object sender, EventArgs e)
+    private void PlaybackStepBackButton_Click(object? sender, EventArgs e)
     {
         if (ColorSlider.Value > ColorSlider.Minimum)
             ColorSlider.Value -= 1;
@@ -306,7 +306,7 @@ public partial class GcPlayBackControl : UserControl
     /// <summary>
     /// Event-handling method to StepForward button in PlaybackPanel, moving slider thumb one step forwards. 
     /// </summary>
-    private void PlaybackStepForwardButton_Click(object sender, EventArgs e)
+    private void PlaybackStepForwardButton_Click(object? sender, EventArgs e)
     {
         if (ColorSlider.Value < ColorSlider.Maximum)
             ColorSlider.Value += 1;
@@ -315,7 +315,7 @@ public partial class GcPlayBackControl : UserControl
     /// <summary>
     /// Event-handling method to Play/Pause button, starting/stopping continuous playback of images.
     /// </summary>
-    private void PlaybackPlayPauseButton_Click(object sender, EventArgs e)
+    private void PlaybackPlayPauseButton_Click(object? sender, EventArgs e)
     {
         if (_isPlaying)
         {

@@ -153,7 +153,7 @@ public partial class WinFormsDemoApp : Form
         PlayBackControl.Close();
 
         // Close reader of file.
-        _imageReader.Dispose();
+        _imageReader!.Dispose();
 
         // Clear display control.
         DisplayControl.Image = null;

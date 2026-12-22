@@ -8,7 +8,7 @@ public partial class WinFormsDemoApp : Form
     /// <summary>
     /// Event-handling method delegating a buffer display task.
     /// </summary>
-    private void OnBufferDisplay(object sender, GcBuffer buffer)
+    private void OnBufferDisplay(object? sender, GcBuffer buffer)
     {
         if (DisplayControl.InvokeRequired)
         {

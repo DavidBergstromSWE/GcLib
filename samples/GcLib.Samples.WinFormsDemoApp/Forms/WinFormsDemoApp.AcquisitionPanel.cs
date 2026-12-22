@@ -24,21 +24,22 @@ public partial class WinFormsDemoApp
             _displayThread.Start(_dataStream);
 
             // Retrieve selected acquisition mode.
-            var acquisitionMode = Enum.Parse<AcquisitionMode>(AcquisitionModeComboBox.SelectedItem.ToString(), false);
+            var modeName = AcquisitionModeComboBox.SelectedItem as string ?? throw new InvalidOperationException("Select an acquisition mode.");
+            var acquisitionMode = Enum.Parse<AcquisitionMode>(modeName, false);
 
             // Start acquisition on datastream.
             switch (acquisitionMode)
             {
                 case AcquisitionMode.Continuous:
                 default:
-                    _dataStream.Start();
+                    _dataStream!.Start();
                     break;
                 case AcquisitionMode.MultiFrame:
                     ulong frameCount = Convert.ToUInt64(AcquisitionFrameCountTextBox.Text);
-                    _dataStream.Start(frameCount);
+                    _dataStream!.Start(frameCount);
                     break;
                 case AcquisitionMode.SingleFrame:
-                    _dataStream.Start(1);
+                    _dataStream!.Start(1);
                     break;
             }
         }
@@ -74,20 +75,21 @@ public partial class WinFormsDemoApp
             _displayThread.Start(_dataStream);
 
             // Retrieve selected acquisition mode.
-            var acquisitionMode = Enum.Parse<AcquisitionMode>(AcquisitionModeComboBox.SelectedItem.ToString(), false);
+            var modeName = AcquisitionModeComboBox.SelectedItem as string ?? throw new InvalidOperationException("Select an acquisition mode.");
+            var acquisitionMode = Enum.Parse<AcquisitionMode>(modeName, false);
 
             // Start acquisition on datastream.
             switch (acquisitionMode)
             {
                 case AcquisitionMode.Continuous:
                 default:
-                    _dataStream.Start();
+                    _dataStream!.Start();
                     break;
                 case AcquisitionMode.MultiFrame:
-                    _dataStream.Start(Convert.ToUInt64(AcquisitionFrameCountTextBox.Text));
+                    _dataStream!.Start(Convert.ToUInt64(AcquisitionFrameCountTextBox.Text));
                     break;
                 case AcquisitionMode.SingleFrame:
-                    _dataStream.Start(1);
+                    _dataStream!.Start(1);
                     break;
             }
 
@@ -118,10 +120,10 @@ public partial class WinFormsDemoApp
     /// <summary>
     /// Event-handling method to Stop button click events. Stops streaming, displaying and recording images.
     /// </summary>
-    private void StopButton_Click(object sender, EventArgs e)
+    private void StopButton_Click(object? sender, EventArgs e)
     {
         // Stop acquisition on datastream.
-        _dataStream.Stop();
+        _dataStream!.Stop();
 
         // Stop display thread.
         _displayThread.Stop();
@@ -139,10 +141,10 @@ public partial class WinFormsDemoApp
     /// <summary>
     /// Event-handling method to <see cref="GcDevice.AcquisitionStopped"/> events, handles SingleFrame and MultiFrame acquisition scenarios.
     /// </summary>
-    private void OnAcquisitionStopped(object sender, EventArgs e)
+    private void OnAcquisitionStopped(object? sender, EventArgs e)
     {
         // Stop acquisition on datastream.
-        _dataStream.Stop();
+        _dataStream!.Stop();
 
         // Stop display thread.
         _displayThread.Stop();
@@ -188,8 +190,8 @@ public partial class WinFormsDemoApp
         _imageWriter = new GcBufferWriter(filePath);
 
         // Subcribe to events.
-        _dataStream.BufferTransferred += _imageWriter.OnBufferTransferred;
-        _camera.AcquisitionStopped += OnAcquisitionStopped;
+        _dataStream!.BufferTransferred += _imageWriter.OnBufferTransferred;
+        _camera!.AcquisitionStopped += OnAcquisitionStopped;
 
         // Start recording images from datastream.
         _imageWriter.Start();
@@ -209,8 +211,8 @@ public partial class WinFormsDemoApp
             _imageWriter.StopAsync().Wait();
 
             // Unsubcribe from events.
-            _dataStream.BufferTransferred -= _imageWriter.OnBufferTransferred;
-            _camera.AcquisitionStopped -= OnAcquisitionStopped;
+            _dataStream!.BufferTransferred -= _imageWriter.OnBufferTransferred;
+            _camera!.AcquisitionStopped -= OnAcquisitionStopped;
 
             Log.Information("Recording stopped");
         }

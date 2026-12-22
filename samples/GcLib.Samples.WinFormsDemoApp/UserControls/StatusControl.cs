@@ -83,5 +83,5 @@ public partial class StatusControl : UserControl
     /// <summary>
     /// Callback delegating buffer display.
     /// </summary>
-    private void OnBufferDisplay(object sender, GcBuffer buffer) => DisplayStats();
+    private void OnBufferDisplay(object? sender, GcBuffer buffer) => DisplayStats();
 }
