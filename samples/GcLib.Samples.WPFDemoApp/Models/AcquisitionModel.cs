@@ -315,8 +315,6 @@ internal partial class AcquisitionModel : ObservableObject
         if (_videoWriter != null && _videoWriter.IsWriting)
             await StopVideoWriting();
 
-
-
         // Stop streaming image data from device.
         _dataStream.Stop();
 

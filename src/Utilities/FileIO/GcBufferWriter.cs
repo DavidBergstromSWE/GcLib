@@ -15,7 +15,35 @@ namespace GcLib.Utilities.FileIO;
 /// <remarks>Row and frame padding are removed when writing; the recording stores compact image data and does not preserve padding metadata.</remarks>
 public sealed class GcBufferWriter : IDisposable
 {
+    #region Constants (States)
+
+    /// <summary>
+    /// Represents the idle state, where the writer is not performing any operations.
+    /// </summary>
+    private const int StateIdle = 0;
+
+    /// <summary>
+    /// Represents the starting state, where the writer is in the process of initializing and preparing to start writing buffers to file.
+    /// </summary>
+    private const int StateStarting = 1;
+
+    /// <summary>
+    /// Indicates that the associated state is running, where the writer is actively writing buffers to file and performing its intended operations.
+    /// </summary>
+    private const int StateRunning = 2;
+
+    /// <summary>
+    /// Represents the stopping state, where the writer is in the process of stopping and finalizing any remaining operations.
+    /// </summary>
+    private const int StateStopping = 3;
+
+    #endregion
+
     #region Fields
+
+    // Backing-fields
+    private long _fileSize;
+    private int _buffersWritten;
 
     /// <summary>
     /// Provides a stream for a file, supporting both synchronous and asynchronous read and write operations.
@@ -36,11 +64,6 @@ public sealed class GcBufferWriter : IDisposable
     /// Stopping condition for recording thread.
     /// </summary>
     private volatile bool _recordingThreadStoppingCondition;
-
-    private const int StateIdle = 0;
-    private const int StateStarting = 1;
-    private const int StateRunning = 2;
-    private const int StateStopping = 3;
 
     /// <summary>
     /// Writer state (idle, starting, running or stopping), changed atomically.
@@ -66,9 +89,6 @@ public sealed class GcBufferWriter : IDisposable
     /// Non-zero if object has been disposed.
     /// </summary>
     private int _disposed;
-
-    private long _fileSize;
-    private int _buffersWritten;
 
     /// <summary>
     /// Reusable image header (only used by one thread at a time, as the recording thread is joined before remaining buffers are written).
@@ -344,6 +364,13 @@ public sealed class GcBufferWriter : IDisposable
 
     #region Private methods
 
+    /// <summary>
+    /// Stops the recording thread and finalizes pending buffers.
+    /// </summary>
+    /// <remarks>The recording thread is stopped immediately, and pending buffers are written unless they are
+    /// discarded or writing is aborted.</remarks>
+    /// <param name="discardRemaining">Whether to discard remaining buffered data.</param>
+    /// <returns>A task that represents the asynchronous stop operation.</returns>
     private async Task StopCoreAsync(bool discardRemaining)
     {
         // Stop recording thread.
