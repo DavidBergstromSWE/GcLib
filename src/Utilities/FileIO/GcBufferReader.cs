@@ -399,16 +399,6 @@ public sealed class GcBufferReader : IDisposable
     }
 
     /// <summary>
-    /// Returns maximum possible (saturation) pixel value from image header.
-    /// </summary>
-    /// <param name="imageHeader">Image header data.</param>
-    /// <returns>Pixel dynamic range maximum.</returns>
-    private static uint GetDynamicRangeMax(ReadOnlySpan<byte> imageHeader)
-    {
-        return BitConverter.ToUInt32(imageHeader.Slice(sizeof(ulong) + sizeof(ulong) + sizeof(int) + sizeof(int) + sizeof(int), sizeof(uint)));
-    }
-
-    /// <summary>
     /// Reads all buffers in the file and initializes lists of buffer metadata contained.
     /// </summary>
     /// <param name="progress">Provider of progress updates.</param>
