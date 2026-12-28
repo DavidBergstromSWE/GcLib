@@ -19,9 +19,9 @@ static class Program
         // Define command-line options for the application.
 
         // Define an option for the configuration file.
-        Option<FileInfo> fileOption = new("--file", "-f") 
-        { 
-            Description = "The configuration file to load at startup" 
+        Option<FileInfo> fileOption = new("--file", "-f")
+        {
+            Description = "The configuration file to load at startup"
         };
 
         // Define an option for the device classes to register.
